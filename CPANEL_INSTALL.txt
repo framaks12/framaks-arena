@@ -1,18 +1,16 @@
-FRAMAKS ARENA v1.2.0 — NAMECHEAP STELLAR PLUS cPANEL DEPLOYMENT
+FRAMAKS ARENA v1.3.0 — NAMECHEAP STELLAR PLUS cPANEL DEPLOYMENT
 =================================================================
-What's New in v1.2.0:
-- Super Admin Name updated to Franklin Makamba (auto-migrates existing DBs!)
-- Live Club Info & Settings Editor in /admin (no code edits or rebuilds needed):
-  * Physical Address, City, Phone, WhatsApp, Email, Social Media Handles
-  * Club Name, Tagline, Flagship Name & Optional Homepage Announcement Banner
-  * Official Jersey Price & Pickup Note
-  * Opening/Closing Hours, Walk-in Game Rate, Loyalty Points & Cancel Window
-  * Membership Packages (Free/Bronze/Silver/Gold prices, credits & priorities)
-  * Pool Tables Manager (edit existing tables or add new tables)
-  * Multi-Branch Manager (edit flagship or add new locations)
-  * Super Admin Profile & Password Editor
+What's New in v1.3.0 (includes all v1.2.0 & v1.1.0 features):
+- User-Switchable Dark & Light Themes (Sun/Moon toggle in desktop & mobile navbar):
+  * Signature Dark Theme (Obsidian, Charcoal & Championship Gold)
+  * Luxury Light Theme (Warm Alabaster Ivory, Crisp White & Brushed Bronze-Gold)
+  * Zero-flash theme persistence across reloads via localStorage
+  * Photography hero banners & black-and-gold Digital Member QR Card preserve dark contrast
+- Super Admin Name set to Franklin Makamba (auto-migrates existing live DBs)
+- Full Live Club Info & Settings Console in /admin (address, phone, socials, pricing, tables, branches)
+- Live Safaricom Daraja Production Paybill/Till M-Pesa STK Push integration
 
-UPGRADE STEPS ON NAMECHEAP cPANEL (KEEPING YOUR EXISTING DATA & .env):
+UPGRADE STEPS ON NAMECHEAP cPANEL (ZERO DATA LOSS):
 1. In cPanel -> Setup Node.js App -> STOP the Framaks Arena app.
 2. In cPanel File Manager -> open your app folder (e.g. arena.framaks.online).
 3. KEEP your existing `.env` and `data/` folder! (Do NOT delete them.)
@@ -20,4 +18,3 @@ UPGRADE STEPS ON NAMECHEAP cPANEL (KEEPING YOUR EXISTING DATA & .env):
    (overwrite existing files).
 5. In cPanel -> Setup Node.js App -> START / RESTART the app.
    (Do NOT run npm install or npm run build — this bundle has ZERO native binaries.)
-6. Visit https://arena.framaks.online/admin -> sign in -> open "Club Info & Settings".

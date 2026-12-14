@@ -47,9 +47,14 @@ export default function ShopPage() {
   const [pendingStk, setPendingStk] = useState<{
     id: string;
     orderCode: string;
+    checkoutRequestId: string;
     totalKsh: number;
     phone: string;
+    isSimulated: boolean;
+    environment?: string;
+    customerMessage?: string;
   } | null>(null);
+  const [checkingStk, setCheckingStk] = useState(false);
   const [confirmed, setConfirmed] = useState<{
     orderCode: string;
     receipt?: string;
@@ -74,6 +79,62 @@ export default function ShopPage() {
       setCustomBackName((prev) => prev || user.nickname || user.full_name.split(" ")[0] || "");
     }
   }, [user]);
+
+  // Automatic real-time polling when live Safaricom Daraja STK Push is dispatched on /shop
+  useEffect(() => {
+    if (!pendingStk || pendingStk.isSimulated) return;
+    let cancelled = false;
+    let attempts = 0;
+
+    const timer = setInterval(async () => {
+      if (cancelled) return;
+      attempts += 1;
+      try {
+        const res = await fetch(
+          `/api/mpesa/status?checkoutRequestId=${encodeURIComponent(pendingStk.checkoutRequestId)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const p = data.payment;
+          if (p?.status === "completed") {
+            setConfirmed({
+              orderCode: pendingStk.orderCode,
+              receipt: p.receipt,
+              message: `M-Pesa payment confirmed (Receipt ${p.receipt || "Verified"})! Your Official Pro Jersey (${size}${
+                customBackName ? `, Back Print: "${customBackName}"` : ""
+              }) is now queued for printing.`,
+            });
+            setPendingStk(null);
+            loadOrders();
+            clearInterval(timer);
+            return;
+          }
+          if (p?.status === "failed" || p?.status === "cancelled") {
+            setError(p.resultDesc || "M-Pesa payment was cancelled or failed. You can try again.");
+            setPendingStk(null);
+            clearInterval(timer);
+            return;
+          }
+        }
+        if (attempts % 5 === 0) {
+          await fetch("/api/mpesa/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ checkoutRequestId: pendingStk.checkoutRequestId }),
+          });
+        }
+      } catch {
+        // retry silently
+      }
+      if (attempts >= 30) clearInterval(timer);
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [pendingStk, size, customBackName, loadOrders]);
 
   const totalKsh = UNIT_PRICE * quantity;
 
@@ -107,8 +168,12 @@ export default function ShopPage() {
         setPendingStk({
           id: data.order.id,
           orderCode: data.order.orderCode,
+          checkoutRequestId: data.order.checkoutRequestId,
           totalKsh: data.order.totalKsh,
           phone: data.order.phone,
+          isSimulated: Boolean(data.order.isSimulated),
+          environment: data.order.environment,
+          customerMessage: data.order.customerMessage,
         });
       } else {
         setConfirmed({
@@ -124,6 +189,38 @@ export default function ShopPage() {
     }
   };
 
+  const handleVerifyLiveStk = async () => {
+    if (!pendingStk) return;
+    setCheckingStk(true);
+    setError("");
+    try {
+      const res = await fetch("/api/mpesa/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkoutRequestId: pendingStk.checkoutRequestId }),
+      });
+      const data = await res.json();
+      if (data.payment?.status === "completed") {
+        setConfirmed({
+          orderCode: pendingStk.orderCode,
+          receipt: data.payment.mpesa_receipt_number,
+          message: `M-Pesa payment confirmed (Receipt ${data.payment.mpesa_receipt_number || "Verified"})! Your jersey is now queued for printing.`,
+        });
+        setPendingStk(null);
+        loadOrders();
+      } else if (data.payment?.status === "failed" || data.payment?.status === "cancelled") {
+        setError(data.payment.result_desc || "Payment was cancelled or failed.");
+        setPendingStk(null);
+      } else {
+        setError(data.darajaMessage || "Still waiting for M-Pesa PIN confirmation on your phone.");
+      }
+    } catch {
+      setError("Could not reach Safaricom status query right now.");
+    } finally {
+      setCheckingStk(false);
+    }
+  };
+
   const handleConfirmStk = async (outcome: "success" | "cancelled") => {
     if (!pendingStk) return;
     setLoading(true);
@@ -135,6 +232,7 @@ export default function ShopPage() {
         body: JSON.stringify({
           action: "confirm_mpesa",
           orderId: pendingStk.id,
+          checkoutRequestId: pendingStk.checkoutRequestId,
           outcome,
         }),
       });
@@ -283,7 +381,7 @@ export default function ShopPage() {
                 ))}
               </ul>
 
-              {/* Pending M-Pesa Sandbox Simulator Step */}
+              {/* Pending M-Pesa Step (Live Daraja Auto-Polling or Sandbox Simulator) */}
               {pendingStk ? (
                 <div className="mt-6 space-y-4 rounded-xl border border-[#d4af37]/40 bg-[#12110c] p-5">
                   <div className="flex items-center justify-between">
@@ -295,26 +393,60 @@ export default function ShopPage() {
                     </span>
                   </div>
                   <p className="text-sm text-[#d6d9e2]">
-                    Confirm <strong>KSh {pendingStk.totalKsh.toLocaleString()}</strong> sent to{" "}
-                    <span className="font-mono-code">+{pendingStk.phone}</span> on your phone:
+                    {pendingStk.customerMessage ||
+                      `Confirm KSh ${pendingStk.totalKsh.toLocaleString()} sent to +${pendingStk.phone} on your phone:`}
                   </p>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <button
-                      id="merch-confirm-mpesa-btn"
-                      disabled={loading}
-                      onClick={() => handleConfirmStk("success")}
-                      className="rounded-xl bg-[#1c7c45] py-3 text-xs font-bold text-white uppercase hover:bg-[#229653]"
-                    >
-                      {loading ? "Verifying..." : "Enter M-Pesa PIN & Pay"}
-                    </button>
-                    <button
-                      disabled={loading}
-                      onClick={() => handleConfirmStk("cancelled")}
-                      className="btn-ghost rounded-xl py-3 text-xs uppercase"
-                    >
-                      Cancel Prompt
-                    </button>
-                  </div>
+
+                  {pendingStk.isSimulated ? (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <button
+                        id="merch-confirm-mpesa-btn"
+                        disabled={loading}
+                        onClick={() => handleConfirmStk("success")}
+                        className="rounded-xl bg-[#1c7c45] py-3 text-xs font-bold text-white uppercase hover:bg-[#229653]"
+                      >
+                        {loading ? "Verifying..." : "Enter M-Pesa PIN & Pay"}
+                      </button>
+                      <button
+                        disabled={loading}
+                        onClick={() => handleConfirmStk("cancelled")}
+                        className="btn-ghost rounded-xl py-3 text-xs uppercase"
+                      >
+                        Cancel Prompt
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-3 rounded-lg bg-[#0b130e] p-3 text-xs text-[#c7f2d4]">
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#4ade80]" />
+                        <span>
+                          Enter your M-Pesa PIN on your handset — this page updates automatically once verified.
+                        </span>
+                      </div>
+                      {error && (
+                        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+                          {error}
+                        </div>
+                      )}
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={checkingStk}
+                          onClick={handleVerifyLiveStk}
+                          className="btn-gold flex-1 rounded-xl py-2.5 text-xs uppercase"
+                        >
+                          {checkingStk ? "Verifying..." : "I've Paid — Verify Now"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingStk(null)}
+                          className="btn-ghost rounded-xl px-4 py-2.5 text-xs uppercase"
+                        >
+                          Back
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleOrder} className="mt-6 space-y-4 border-t border-white/[0.08] pt-6">

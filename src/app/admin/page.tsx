@@ -998,17 +998,47 @@ export default function SuperAdminPortalPage() {
                   />
                 </div>
               </div>
-              <button
-                onClick={() =>
-                  adminPost(
-                    { action: "update_settings", settings: settingsForm },
-                    "System settings saved & logged in audit trail."
-                  )
-                }
-                className="btn-gold mt-6 rounded-xl px-6 py-3 text-xs uppercase"
-              >
-                Save System Configuration
-              </button>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button
+                  onClick={() =>
+                    adminPost(
+                      { action: "update_settings", settings: settingsForm },
+                      "System settings saved & logged in audit trail."
+                    )
+                  }
+                  className="btn-gold rounded-xl px-6 py-3 text-xs uppercase"
+                >
+                  Save System Configuration
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setMsg(null);
+                    const res = await fetch("/api/mpesa/config-check", { method: "POST" });
+                    const json = await res.json();
+                    if (res.ok && json.ok) {
+                      setMsg({
+                        type: "ok",
+                        text: `${json.message} (Paybill/Shortcode: ${json.shortcode}, ${json.latencyMs}ms)`,
+                      });
+                    } else {
+                      setMsg({
+                        type: "err",
+                        text: json.error || "Daraja OAuth check failed. Verify .env credentials.",
+                      });
+                    }
+                  }}
+                  className="btn-ghost rounded-xl px-5 py-3 text-xs uppercase"
+                >
+                  Test Daraja OAuth Connection
+                </button>
+              </div>
+              <p className="mt-3 text-[11px] text-[#888e9e]">
+                Note: Server <code className="text-[#e7c866]">.env</code> values (
+                <code className="text-white">MPESA_MODE</code>,{" "}
+                <code className="text-white">MPESA_SHORTCODE</code>, Consumer Key/Secret &amp; Passkey)
+                automatically take priority in production and are never exposed to browsers.
+              </p>
             </div>
 
             <div className="surface-card rounded-2xl p-6 lg:col-span-5">

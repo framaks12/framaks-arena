@@ -6,8 +6,9 @@ import { getDb } from "@/lib/db";
 /**
  * Handles BOTH:
  * 1. Official Safaricom Daraja STK Push callback payload (`Body.stkCallback`)
+ *    for BOTH Monthly Memberships and Official Jersey Shop orders.
  * 2. Built-in Sandbox simulator confirmation (`{ checkoutRequestId, simulateOutcome }`)
- *    — only allowed for payments created in 'sandbox' environment by the owning user or staff!
+ *    — strictly permitted ONLY for payments created in 'sandbox' environment!
  */
 export async function POST(req: Request) {
   try {
@@ -15,9 +16,11 @@ export async function POST(req: Request) {
 
     // Case 1: Official Safaricom Daraja Callback format
     if (body?.Body?.stkCallback) {
-      const expectedSecret = process.env.MPESA_CALLBACK_SECRET;
+      const expectedSecret = (process.env.MPESA_CALLBACK_SECRET || "").trim();
       if (expectedSecret) {
-        const provided = req.headers.get("x-callback-secret") || new URL(req.url).searchParams.get("secret");
+        const provided =
+          req.headers.get("x-callback-secret") ||
+          new URL(req.url).searchParams.get("secret");
         if (provided !== expectedSecret) {
           return NextResponse.json({ error: "Invalid callback signature" }, { status: 403 });
         }
@@ -31,10 +34,10 @@ export async function POST(req: Request) {
       const receipt = findItem("MpesaReceiptNumber")
         ? String(findItem("MpesaReceiptNumber"))
         : undefined;
-      const amount = findItem("Amount") ? Number(findItem("Amount")) : undefined;
+      const amount = findItem("Amount") !== undefined ? Number(findItem("Amount")) : undefined;
 
       const result = processMpesaCallback({
-        checkoutRequestId: cb.CheckoutRequestID,
+        checkoutRequestId: String(cb.CheckoutRequestID || ""),
         resultCode: Number(cb.ResultCode),
         resultDesc: String(cb.ResultDesc || ""),
         mpesaReceiptNumber: receipt,
@@ -42,30 +45,36 @@ export async function POST(req: Request) {
         rawBody: body,
       });
 
+      // Always return ResultCode 0 to Safaricom when cleanly acknowledged
       return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted", ...result });
     }
 
-    // Case 2: Interactive Sandbox Simulator callback
+    // Case 2: Interactive Sandbox Simulator callback (ONLY allowed when environment === 'sandbox')
     if (body?.checkoutRequestId && body?.simulateOutcome) {
-      const user = await getCurrentUser();
-      if (!user) {
-        return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-      }
       const db = getDb();
       const payment = db
-        .prepare("SELECT user_id, environment, amount_ksh FROM mpesa_payments WHERE checkout_request_id = ?")
+        .prepare(
+          "SELECT user_id, environment, amount_ksh, payment_type FROM mpesa_payments WHERE checkout_request_id = ?"
+        )
         .get(body.checkoutRequestId) as
-        | { user_id: string; environment: string; amount_ksh: number }
+        | { user_id: string | null; environment: string; amount_ksh: number; payment_type: string }
         | undefined;
 
       if (!payment || payment.environment !== "sandbox") {
         return NextResponse.json(
-          { error: "Sandbox simulation is only permitted for sandbox STK requests." },
+          { error: "Sandbox simulation is disabled for live Daraja payments." },
           { status: 403 }
         );
       }
-      if (payment.user_id !== user.id && user.role !== "super_admin") {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+      if (payment.payment_type === "subscription") {
+        const user = await getCurrentUser();
+        if (!user) {
+          return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+        }
+        if (payment.user_id !== user.id && user.role !== "super_admin") {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
       }
 
       const outcome = body.simulateOutcome as "success" | "cancelled" | "failed";

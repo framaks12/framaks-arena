@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Smartphone, CheckCircle2, XCircle, Loader2, ShieldCheck, X } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Smartphone, CheckCircle2, XCircle, Loader2, ShieldCheck, RefreshCw, X } from "lucide-react";
 
 interface MpesaCheckoutModalProps {
   open: boolean;
@@ -28,6 +28,7 @@ export function MpesaCheckoutModal({
   const [phone, setPhone] = useState(defaultPhone);
   const [step, setStep] = useState<"form" | "stk_sent" | "success" | "failed">("form");
   const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [stkData, setStkData] = useState<{
     checkoutRequestId: string;
@@ -42,9 +43,106 @@ export function MpesaCheckoutModal({
     message?: string;
   } | null>(null);
 
-  if (!open) return null;
-
   const selectedPkg = PACKAGES.find((p) => p.id === packageId) || PACKAGES[2];
+
+  const applyPaymentStatus = useCallback(
+    (payment: {
+      status?: string;
+      receipt?: string | null;
+      creditsAllocated?: number | null;
+      membershipStatus?: string | null;
+      resultDesc?: string | null;
+    }) => {
+      if (payment.status === "completed") {
+        setResultInfo({
+          receipt: payment.receipt || undefined,
+          creditsAllocated: payment.creditsAllocated ?? selectedPkg.credits,
+          membershipStatus: payment.membershipStatus || "active",
+        });
+        setStep("success");
+        onSuccess?.();
+        return true;
+      }
+      if (payment.status === "failed" || payment.status === "cancelled") {
+        setResultInfo({
+          message:
+            payment.resultDesc ||
+            (payment.status === "cancelled"
+              ? "Transaction cancelled on your handset."
+              : "M-Pesa payment could not be completed."),
+        });
+        setStep("failed");
+        return true;
+      }
+      return false;
+    },
+    [onSuccess, selectedPkg.credits]
+  );
+
+  // Real-time automatic status polling for live Safaricom Daraja STK Push
+  useEffect(() => {
+    if (!open || step !== "stk_sent" || !stkData || stkData.isSimulated) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 30; // ~90 seconds
+
+    const timer = setInterval(async () => {
+      if (cancelled) return;
+      attempts += 1;
+      try {
+        const res = await fetch(
+          `/api/mpesa/status?checkoutRequestId=${encodeURIComponent(stkData.checkoutRequestId)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.payment && applyPaymentStatus(data.payment)) {
+            clearInterval(timer);
+            return;
+          }
+        }
+        // After 15 seconds (~5 polls), trigger a live Safaricom STK Push Query fallback once every 15s
+        if (attempts % 5 === 0) {
+          const qRes = await fetch("/api/mpesa/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ checkoutRequestId: stkData.checkoutRequestId }),
+          });
+          if (qRes.ok) {
+            const qData = await qRes.json();
+            if (qData.payment) {
+              const p = qData.payment;
+              const done = applyPaymentStatus({
+                status: p.status,
+                receipt: p.mpesa_receipt_number,
+                creditsAllocated: qData.processed?.creditsAllocated,
+                membershipStatus: qData.processed?.membershipStatus,
+                resultDesc: p.result_desc,
+              });
+              if (done) {
+                clearInterval(timer);
+                return;
+              }
+            }
+          }
+        }
+      } catch {
+        // retry on transient network error
+      }
+
+      if (attempts >= maxAttempts) {
+        clearInterval(timer);
+      }
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [open, step, stkData, applyPaymentStatus]);
+
+  if (!open) return null;
 
   const handleInitiate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +165,40 @@ export function MpesaCheckoutModal({
       setError("Network error while contacting M-Pesa gateway.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleManualVerify = async () => {
+    if (!stkData) return;
+    setChecking(true);
+    setError("");
+    try {
+      const res = await fetch("/api/mpesa/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkoutRequestId: stkData.checkoutRequestId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not verify status yet.");
+        return;
+      }
+      if (data.payment) {
+        const finished = applyPaymentStatus({
+          status: data.payment.status,
+          receipt: data.payment.mpesa_receipt_number,
+          creditsAllocated: data.processed?.creditsAllocated,
+          membershipStatus: data.processed?.membershipStatus,
+          resultDesc: data.payment.result_desc,
+        });
+        if (!finished) {
+          setError(data.darajaMessage || "Still awaiting M-Pesa PIN confirmation on your phone.");
+        }
+      }
+    } catch {
+      setError("Network error while verifying with Safaricom.");
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -133,7 +265,7 @@ export function MpesaCheckoutModal({
           </div>
           <div>
             <p className="text-[11px] font-bold tracking-[0.18em] text-[#4ade80] uppercase">
-              Safaricom Daraja STK Push
+              Safaricom M-Pesa STK Push
             </p>
             <h2 className="font-display text-2xl font-bold tracking-wide text-white uppercase">
               M-Pesa Membership Checkout
@@ -224,7 +356,7 @@ export function MpesaCheckoutModal({
             <div className="flex items-center gap-2 text-[11px] text-[#7c8291]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#d4af37]" />
               <span>
-                Server-side verified via Daraja callback. Unused monthly credits expire at cycle end.
+                Server-side verified via Safaricom Daraja callback. Unused monthly credits expire at cycle end.
               </span>
             </div>
           </form>
@@ -282,9 +414,34 @@ export function MpesaCheckoutModal({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-3 rounded-xl bg-white/5 p-4 text-sm text-[#c5c9d4]">
-                <Loader2 className="h-5 w-5 animate-spin text-[#d4af37]" />
-                <span>Waiting for Safaricom M-Pesa callback confirmation...</span>
+              <div className="space-y-4 rounded-xl border border-[#4ade80]/25 bg-[#0b130e] p-4">
+                <div className="flex items-center gap-3 text-sm text-[#d9f7e3]">
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[#4ade80]" />
+                  <div>
+                    <div className="font-semibold text-white">
+                      Check your phone and enter your M-Pesa PIN
+                    </div>
+                    <div className="text-xs text-[#9ebaa7]">
+                      This window will confirm automatically as soon as Safaricom verifies payment.
+                    </div>
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={checking}
+                  onClick={handleManualVerify}
+                  className="btn-ghost flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-xs uppercase"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
+                  {checking ? "Checking with Safaricom..." : "I've Entered My PIN — Verify Status"}
+                </button>
               </div>
             )}
           </div>
@@ -302,7 +459,7 @@ export function MpesaCheckoutModal({
               <p className="mt-1 text-sm text-[#a6acb9]">
                 M-Pesa Receipt:{" "}
                 <span className="font-mono-code font-bold text-[#e7c866]">
-                  {resultInfo.receipt}
+                  {resultInfo.receipt || "Verified"}
                 </span>
               </p>
               <p className="mt-2 text-sm text-[#d6d9e2]">

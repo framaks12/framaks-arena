@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import { z } from "zod";
 import { getCurrentUser, requireRole } from "@/lib/auth";
-import { getDb, newId, recordAudit, recordNotification } from "@/lib/db";
+import { getDb, newId, recordAudit } from "@/lib/db";
+import { initiateMerchMpesaStkPush, processMpesaCallback } from "@/lib/mpesa";
 import { normalizeKenyanPhone } from "@/lib/rules";
 
 export const JERSEY_UNIT_PRICE_KSH = 2500;
@@ -16,8 +16,9 @@ const orderSchema = z.object({
   customerPhone: z.string().min(9).optional(),
   customerEmail: z.string().email().optional().or(z.literal("")),
   paymentMethod: z.enum(["mpesa", "pay_at_arena"]).optional(),
-  // for confirm_mpesa sandbox simulator
+  // for confirm_mpesa sandbox simulator only
   orderId: z.string().optional(),
+  checkoutRequestId: z.string().optional(),
   outcome: z.enum(["success", "cancelled"]).optional(),
 });
 
@@ -78,104 +79,65 @@ export async function POST(req: Request) {
     const db = getDb();
     const user = await getCurrentUser();
 
-    // ACTION 1: CONFIRM SANDBOX M-PESA PAYMENT FOR MERCH ORDER
+    // ACTION 1: CONFIRM SANDBOX M-PESA PAYMENT (strictly blocked for live Daraja payments)
     if (parsed.data.action === "confirm_mpesa") {
-      if (!parsed.data.orderId) {
-        return NextResponse.json({ error: "orderId required" }, { status: 400 });
-      }
-      const order = db
-        .prepare("SELECT * FROM merch_orders WHERE id = ?")
-        .get(parsed.data.orderId) as
-        | {
-            id: string;
-            order_code: string;
-            user_id: string | null;
-            customer_name: string;
-            customer_phone: string;
-            total_ksh: number;
-            payment_status: string;
-            mpesa_checkout_id: string;
-            size: string;
-            custom_back_name: string | null;
-          }
-        | undefined;
+      const order = parsed.data.checkoutRequestId
+        ? (db
+            .prepare("SELECT * FROM merch_orders WHERE mpesa_checkout_id = ?")
+            .get(parsed.data.checkoutRequestId) as
+            | { id: string; order_code: string; total_ksh: number; mpesa_checkout_id: string }
+            | undefined)
+        : (db
+            .prepare("SELECT * FROM merch_orders WHERE id = ?")
+            .get(parsed.data.orderId) as
+            | { id: string; order_code: string; total_ksh: number; mpesa_checkout_id: string }
+            | undefined);
 
-      if (!order) {
+      if (!order || !order.mpesa_checkout_id) {
         return NextResponse.json({ error: "Order not found" }, { status: 404 });
       }
-      if (order.payment_status === "paid") {
-        return NextResponse.json({ ok: true, alreadyPaid: true, order });
-      }
 
-      if (parsed.data.outcome === "cancelled") {
-        db.prepare("UPDATE merch_orders SET payment_status = 'failed' WHERE id = ?").run(order.id);
-        return NextResponse.json({ ok: true, status: "failed" });
-      }
+      const paymentRow = db
+        .prepare("SELECT environment FROM mpesa_payments WHERE checkout_request_id = ?")
+        .get(order.mpesa_checkout_id) as { environment: string } | undefined;
 
-      const receipt = `FM${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-
-      db.transaction(() => {
-        db.prepare(
-          `UPDATE merch_orders
-           SET payment_status = 'paid',
-               mpesa_receipt_number = ?,
-               fulfillment_status = 'printing'
-           WHERE id = ?`
-        ).run(receipt, order.id);
-
-        db.prepare(
-          `INSERT INTO mpesa_payments
-           (id, user_id, branch_id, phone_number, amount_ksh, checkout_request_id, mpesa_receipt_number, status, payment_method, payment_type, environment, result_desc, completed_at)
-           VALUES (?, ?, 'branch-nairobi-flagship', ?, ?, ?, ?, 'completed', 'mpesa', 'merchandise', 'sandbox', ?, datetime('now'))`
-        ).run(
-          newId("pay"),
-          order.user_id,
-          order.customer_phone,
-          order.total_ksh,
-          order.mpesa_checkout_id,
-          receipt,
-          `Official Pro Jersey Order ${order.order_code} (Size ${order.size}${
-            order.custom_back_name ? `, Print: ${order.custom_back_name}` : ""
-          })`
-        );
-      })();
-
-      if (order.user_id) {
-        recordNotification(
-          order.user_id,
-          "merch_order_confirmed",
-          `Jersey Order Confirmed — ${order.order_code} (${receipt})`,
-          `We received KSh ${order.total_ksh.toLocaleString()} via M-Pesa (Receipt ${receipt}) for your Framaks Arena Pro Jersey (Size ${order.size}${
-            order.custom_back_name ? `, Back Name: "${order.custom_back_name}"` : ""
-          }). Your order is now queued for custom printing.`
+      if (!paymentRow || paymentRow.environment !== "sandbox") {
+        return NextResponse.json(
+          { error: "Manual simulation is disabled when live Safaricom Daraja is active." },
+          { status: 403 }
         );
       }
 
-      recordAudit(
-        user?.id || order.user_id,
-        user?.role || "guest",
-        "MERCH_PAYMENT_VERIFIED",
-        "merch_order",
-        order.id,
-        { order_code: order.order_code, receipt, total_ksh: order.total_ksh }
-      );
+      const outcome = parsed.data.outcome || "success";
+      const result = processMpesaCallback({
+        checkoutRequestId: order.mpesa_checkout_id,
+        resultCode: outcome === "success" ? 0 : 1032,
+        resultDesc:
+          outcome === "success"
+            ? "The service request is processed successfully."
+            : "Request cancelled by user",
+        amountPaid: outcome === "success" ? order.total_ksh : undefined,
+        rawBody: { simulated: true, outcome },
+      });
 
       return NextResponse.json({
-        ok: true,
-        status: "paid",
-        receipt,
+        ok: result.ok,
+        status: outcome === "success" ? "paid" : "failed",
+        receipt: result.receipt,
         orderCode: order.order_code,
       });
     }
 
-    // ACTION 2: CREATE NEW JERSEY ORDER
+    // ACTION 2: CREATE NEW JERSEY ORDER (+ LIVE OR SANDBOX M-PESA STK PUSH)
     const size = parsed.data.size || "L";
     const quantity = parsed.data.quantity || 1;
     const customBackName = parsed.data.customBackName?.trim() || null;
     const paymentMethod = parsed.data.paymentMethod || "mpesa";
 
     const customerName = user ? user.full_name : parsed.data.customerName?.trim() || "";
-    const rawPhone = user ? parsed.data.customerPhone?.trim() || user.phone : parsed.data.customerPhone?.trim() || "";
+    const rawPhone = user
+      ? parsed.data.customerPhone?.trim() || user.phone
+      : parsed.data.customerPhone?.trim() || "";
     const customerEmail = user ? user.email : parsed.data.customerEmail?.trim() || null;
 
     if (!customerName || !rawPhone) {
@@ -197,12 +159,11 @@ export async function POST(req: Request) {
     const id = newId("merch");
     const count = (db.prepare("SELECT COUNT(*) as c FROM merch_orders").get() as { c: number }).c;
     const orderCode = `FA-JER-${1001 + count}`;
-    const checkoutId = `ws_CO_MERCH_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
 
     db.prepare(
       `INSERT INTO merch_orders
-       (id, order_code, user_id, customer_name, customer_phone, customer_email, item_name, size, custom_back_name, quantity, unit_price_ksh, total_ksh, payment_method, payment_status, mpesa_checkout_id, fulfillment_status)
-       VALUES (?, ?, ?, ?, ?, ?, 'Framaks Arena Official Pro Jersey', ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending')`
+       (id, order_code, user_id, customer_name, customer_phone, customer_email, item_name, size, custom_back_name, quantity, unit_price_ksh, total_ksh, payment_method, payment_status, fulfillment_status)
+       VALUES (?, ?, ?, ?, ?, ?, 'Framaks Arena Official Pro Jersey', ?, ?, ?, ?, ?, ?, 'pending', 'pending')`
     ).run(
       id,
       orderCode,
@@ -215,9 +176,46 @@ export async function POST(req: Request) {
       quantity,
       JERSEY_UNIT_PRICE_KSH,
       totalKsh,
-      paymentMethod,
-      checkoutId
+      paymentMethod
     );
+
+    if (paymentMethod === "mpesa") {
+      try {
+        const stk = await initiateMerchMpesaStkPush({
+          orderId: id,
+          orderCode,
+          userId: user?.id || null,
+          phoneNumber: normalizedPhone!,
+          amountKsh: totalKsh,
+          summary: `Official Pro Jersey ${orderCode} (Size ${size}${
+            customBackName ? `, Print: ${customBackName}` : ""
+          })`,
+        });
+
+        return NextResponse.json({
+          ok: true,
+          order: {
+            id,
+            orderCode,
+            size,
+            customBackName,
+            quantity,
+            totalKsh,
+            paymentMethod,
+            checkoutRequestId: stk.checkoutRequestId,
+            environment: stk.environment,
+            isSimulated: stk.isSimulated,
+            customerMessage: stk.customerMessage,
+            phone: normalizedPhone,
+          },
+        });
+      } catch (stkErr) {
+        // Roll back pending order if Safaricom rejected the STK push initiation
+        db.prepare("DELETE FROM merch_orders WHERE id = ?").run(id);
+        const msg = stkErr instanceof Error ? stkErr.message : "Failed to initiate M-Pesa STK Push";
+        return NextResponse.json({ error: msg }, { status: 400 });
+      }
+    }
 
     recordAudit(user?.id || null, user?.role || "guest", "MERCH_ORDER_CREATED", "merch_order", id, {
       orderCode,
@@ -238,7 +236,7 @@ export async function POST(req: Request) {
         quantity,
         totalKsh,
         paymentMethod,
-        checkoutId,
+        isSimulated: false,
         phone: normalizedPhone || rawPhone,
       },
     });

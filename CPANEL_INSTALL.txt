@@ -1,107 +1,23 @@
-================================================================================
-FRAMAKS ARENA — Namecheap Stellar Plus Shared Hosting Deployment Guide
-Domain: https://arena.framaks.online
-Environment: Node.js 22 • Phusion Passenger • cPanel File Manager (NO Terminal)
-================================================================================
+FRAMAKS ARENA v1.2.0 — NAMECHEAP STELLAR PLUS cPANEL DEPLOYMENT
+=================================================================
+What's New in v1.2.0:
+- Super Admin Name updated to Franklin Makamba (auto-migrates existing DBs!)
+- Live Club Info & Settings Editor in /admin (no code edits or rebuilds needed):
+  * Physical Address, City, Phone, WhatsApp, Email, Social Media Handles
+  * Club Name, Tagline, Flagship Name & Optional Homepage Announcement Banner
+  * Official Jersey Price & Pickup Note
+  * Opening/Closing Hours, Walk-in Game Rate, Loyalty Points & Cancel Window
+  * Membership Packages (Free/Bronze/Silver/Gold prices, credits & priorities)
+  * Pool Tables Manager (edit existing tables or add new tables)
+  * Multi-Branch Manager (edit flagship or add new locations)
+  * Super Admin Profile & Password Editor
 
-WHY THIS PACKAGE WORKS ON NAMECHEAP STELLAR PLUS (GLIBC < 2.29)
---------------------------------------------------------------------------------
-1. Pre-built Externally (Standalone Output):
-   Next.js 16's native SWC compiler (@next/swc-linux-x64-gnu) requires GLIBC_2.29+
-   and only runs during `next build`. This deployment package contains the
-   pre-compiled Next.js standalone production server and all static assets, with
-   ZERO @next/swc binaries inside. You NEVER run `npm run build` on Namecheap.
-
-2. Zero Incompatible Native Database Binaries:
-   `better-sqlite3@13` ships a Linux prebuild requiring GLIBC_2.29–2.34. Our
-   database layer automatically uses Node.js 22's built-in `node:sqlite`
-   (compiled inside Namecheap's own Node.js 22 runtime) on the exact same
-   `./data/framaks-arena.db` SQLite database file, schema, and auth system.
-
-3. Pre-bundled Production node_modules:
-   All pure-JavaScript runtime dependencies (`next`, `react`, `react-dom`,
-   `bcryptjs`, `qrcode`, `zod`) are already bundled inside `node_modules/`.
-   You do NOT need cPanel Terminal access or `npm install` on the server.
-
-================================================================================
-STEP-BY-STEP DEPLOYMENT IN NAMECHEAP cPanel (NO TERMINAL REQUIRED)
-================================================================================
-
-STEP 1 — Upload & Extract via cPanel File Manager
-1. Log in to Namecheap cPanel -> Open "File Manager".
-2. In your home directory (`/home/<your_cpanel_user>/`, NOT inside `public_html`),
-   create a folder named:
-     arena.framaks.online
-3. Open the `arena.framaks.online` folder, click "Upload", and upload:
-     framaks-arena-namecheap-cpanel.zip
-4. Right-click `framaks-arena-namecheap-cpanel.zip` -> click "Extract" ->
-   confirm extracting into `/home/<your_cpanel_user>/arena.framaks.online`.
-5. Delete the uploaded `.zip` file afterward to save disk space.
-6. Verify that `server.js`, `package.json`, `.next/`, `public/`, `node_modules/`,
-   and `data/` sit directly inside `/home/<your_cpanel_user>/arena.framaks.online/`.
-
-STEP 2 — Create Your Production `.env` File
-1. In File Manager (click Settings -> enable "Show Hidden Files (dotfiles)").
-2. Copy `.env.example` to `.env` inside `/home/<your_cpanel_user>/arena.framaks.online/`.
-3. Edit `.env` and fill in your real production values:
-     NODE_ENV="production"
-     NEXT_PUBLIC_APP_URL="https://arena.framaks.online"
-     SESSION_SECRET="<paste a random 64-character secret>"
-     DATABASE_PATH="./data/framaks-arena.db"
-     SQLITE_DRIVER="node"
-     MPESA_MODE="sandbox"
-     MPESA_CALLBACK_URL="https://arena.framaks.online/api/mpesa/callback"
-     MPESA_CONSUMER_KEY=""
-     MPESA_CONSUMER_SECRET=""
-     MPESA_PASSKEY=""
-     MPESA_SHORTCODE="174379"
-   (Switch MPESA_MODE="production" once your live Safaricom Daraja keys are added.)
-
-STEP 3 — Configure "Setup Node.js App" in cPanel
-1. Open cPanel -> "Setup Node.js App" -> click "CREATE APPLICATION".
-2. Set these exact values:
-     - Node.js version:          22.x (select the newest 22.x available, >= 22.13)
-     - Application mode:         Production
-     - Application root:         arena.framaks.online
-     - Application URL:          arena.framaks.online
-     - Application startup file: server.js
-3. Click "CREATE".
-   IMPORTANT: Do NOT click "Run NPM Install" and do NOT run `build` on Namecheap
-   — everything needed to run is already pre-built and bundled inside the ZIP!
-4. Click "START APP" (or "RESTART").
-
-STEP 4 — Ensure HTTPS (AutoSSL)
-1. Open cPanel -> "SSL/TLS Status" -> run AutoSSL for `arena.framaks.online`.
-   (HTTPS is mandatory for Safaricom M-Pesa Daraja callbacks and secure cookies.)
-
-STEP 5 — Verify Deployment
-1. Open: https://arena.framaks.online/api/health
-   Expected JSON:
-     {
-       "ok": true,
-       "service": "framaks-arena",
-       "domain": "https://arena.framaks.online",
-       "nodeVersion": "v22.x.x",
-       "sqliteDriver": "node:sqlite",
-       "tables": 3,
-       "users": 10
-     }
-2. Open: https://arena.framaks.online
-   Verify hero image, official logo, 3-table reservations, and /shop jersey images.
-3. Log in at https://arena.framaks.online/login:
-   - Super Admin:    admin@framaks.online / Admin@2026!
-   - Pool Attendant: attendant@framaks.online / Staff@2026!
-   - Gold Member:    brian@framaks.online / Member@2026!
-   (Change default admin & staff passwords immediately before public launch.)
-
-================================================================================
-HOW TO REBUILD FUTURE UPDATES ON YOUR WINDOWS PC
-================================================================================
-1. Install Node.js 22 LTS on your Windows PC.
-2. Open PowerShell inside the `framaks-arena` source folder and run:
-     npm install
-     npm run build:cpanel
-3. Upload the newly generated `framaks-arena-namecheap-cpanel.zip` in cPanel
-   File Manager, extract over the existing folder (keeping your `.env` and
-   `data/framaks-arena.db` intact!), and click "RESTART" in Setup Node.js App.
-================================================================================
+UPGRADE STEPS ON NAMECHEAP cPANEL (KEEPING YOUR EXISTING DATA & .env):
+1. In cPanel -> Setup Node.js App -> STOP the Framaks Arena app.
+2. In cPanel File Manager -> open your app folder (e.g. arena.framaks.online).
+3. KEEP your existing `.env` and `data/` folder! (Do NOT delete them.)
+4. Upload `framaks-arena-namecheap-cpanel.zip` into the app folder and click Extract
+   (overwrite existing files).
+5. In cPanel -> Setup Node.js App -> START / RESTART the app.
+   (Do NOT run npm install or npm run build — this bundle has ZERO native binaries.)
+6. Visit https://arena.framaks.online/admin -> sign in -> open "Club Info & Settings".

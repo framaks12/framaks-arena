@@ -3,6 +3,7 @@ import { Barlow_Condensed, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/g
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthContext";
 import { SiteConfigProvider } from "@/components/SiteConfigContext";
+import { ThemeProvider } from "@/components/ThemeContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 
@@ -62,6 +63,8 @@ export const metadata: Metadata = {
   },
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('framaks-theme');var m=t==='light'?'light':'dark';document.documentElement.setAttribute('data-theme',m);document.documentElement.style.colorScheme=m;}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -70,16 +73,23 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
       className={`${barlowCondensed.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="flex min-h-screen flex-col bg-[#070709] text-[#f7f7f9] antialiased">
-        <SiteConfigProvider>
-          <AuthProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-            <Footer />
-          </AuthProvider>
-        </SiteConfigProvider>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="flex min-h-screen flex-col bg-[#070709] text-[#f7f7f9] antialiased transition-colors duration-200">
+        <ThemeProvider>
+          <SiteConfigProvider>
+            <AuthProvider>
+              <Navbar />
+              <main className="flex-1">{children}</main>
+              <Footer />
+            </AuthProvider>
+          </SiteConfigProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

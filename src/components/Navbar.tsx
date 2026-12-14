@@ -3,8 +3,19 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, X, LogOut, Shield, LayoutDashboard, ClipboardList, Award } from "lucide-react";
+import {
+  Menu,
+  X,
+  LogOut,
+  Shield,
+  LayoutDashboard,
+  ClipboardList,
+  Award,
+  Sun,
+  Moon,
+} from "lucide-react";
 import { useAuth } from "./AuthContext";
+import { useTheme } from "./ThemeContext";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -23,6 +34,7 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -33,7 +45,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#070709]/92 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#070709]/92 backdrop-blur-md transition-colors duration-200">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
         {/* Brand Emblem */}
         <Link href="/" className="group flex shrink-0 items-center gap-2 whitespace-nowrap">
@@ -72,8 +84,23 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Desktop Account / Role Actions */}
+        {/* Desktop Account / Role Actions + Theme Switcher */}
         <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap lg:flex">
+          <button
+            id="theme-toggle-desktop"
+            type="button"
+            onClick={toggleTheme}
+            title={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            aria-label={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 text-[#e7c866] transition hover:border-[#d4af37]/50 hover:bg-white/[0.06]"
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+
           {user ? (
             <>
               {user.role === "super_admin" && (
@@ -148,15 +175,27 @@ export function Navbar() {
           )}
         </div>
 
-        {/* Mobile Toggle */}
-        <button
-          id="mobile-menu-toggle"
-          onClick={() => setMobileOpen((v) => !v)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/12 text-white xl:hidden"
-          aria-label="Toggle Menu"
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        {/* Mobile Actions: Theme Toggle + Hamburger */}
+        <div className="flex items-center gap-2 xl:hidden">
+          <button
+            id="theme-toggle-mobile"
+            type="button"
+            onClick={toggleTheme}
+            title={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            aria-label={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/12 text-[#e7c866] lg:hidden"
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button
+            id="mobile-menu-toggle"
+            onClick={() => setMobileOpen((v) => !v)}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/12 text-white"
+            aria-label="Toggle Menu"
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer */}

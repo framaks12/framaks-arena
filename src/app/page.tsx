@@ -73,7 +73,7 @@ export default function HomePage() {
       )}
 
       {/* HERO SECTION */}
-      <section className="relative overflow-hidden border-b border-white/[0.08]">
+      <section className="keep-dark relative overflow-hidden border-b border-white/[0.08] bg-[#070709]">
         <div className="absolute inset-0">
           <img
             src="/images/hero-arena.jpg"
@@ -318,7 +318,7 @@ export default function HomePage() {
         <div className="grid gap-10 lg:grid-cols-12">
           {/* Tournament Feature */}
           <div className="lg:col-span-7">
-            <div className="relative overflow-hidden rounded-2xl border border-white/10">
+            <div className="keep-dark relative overflow-hidden rounded-2xl border border-white/10 bg-[#09090c]">
               <img
                 src="/images/tournament-break.jpg"
                 alt="Framaks Arena championship break shot"

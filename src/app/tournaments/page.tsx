@@ -138,7 +138,7 @@ export default function TournamentsPage() {
 
   return (
     <div className="bg-[#070709] pb-24">
-      <section className="relative overflow-hidden border-b border-white/[0.08] py-16">
+      <section className="keep-dark relative overflow-hidden border-b border-white/[0.08] bg-[#070709] py-16">
         <div className="absolute inset-0">
           <img
             src="/images/tournament-break.jpg"

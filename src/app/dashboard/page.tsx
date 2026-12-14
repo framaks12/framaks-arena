@@ -349,7 +349,7 @@ export default function MemberDashboardPage() {
 
             {/* Right: Digital Membership Card with Unique QR Code */}
             <div className="lg:col-span-5">
-              <div className="relative overflow-hidden rounded-2xl border border-[#d4af37]/50 bg-gradient-to-br from-[#191711] via-[#101116] to-[#08080a] p-6 shadow-2xl">
+              <div className="keep-dark relative overflow-hidden rounded-2xl border border-[#d4af37]/50 bg-gradient-to-br from-[#191711] via-[#101116] to-[#08080a] p-6 shadow-2xl">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2.5">
                     <img

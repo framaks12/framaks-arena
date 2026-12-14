@@ -1,0 +1,19 @@
+services:
+  framaks-arena:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: framaks-arena
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      NEXT_PUBLIC_APP_URL: https://arena.framaks.online
+      MPESA_CALLBACK_URL: https://arena.framaks.online/api/mpesa/callback
+      DATABASE_PATH: /app/data/framaks-arena.db
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/app/data

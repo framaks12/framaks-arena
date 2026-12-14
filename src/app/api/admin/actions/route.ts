@@ -12,7 +12,12 @@ export async function POST(req: Request) {
         | "user_status"
         | "create_staff"
         | "update_settings"
+        | "update_package"
         | "create_branch"
+        | "update_branch"
+        | "update_table"
+        | "create_table"
+        | "update_admin_profile"
         | "refund_payment";
       membershipId?: string;
       status?: string;
@@ -20,18 +25,35 @@ export async function POST(req: Request) {
       paymentId?: string;
       // create staff
       fullName?: string;
+      nickname?: string;
       email?: string;
       phone?: string;
       password?: string;
+      newPassword?: string;
       role?: string;
       // settings
       settings?: Record<string, string>;
+      // package update
+      packageId?: string;
+      packageName?: string;
+      priceKsh?: number;
+      monthlyCredits?: number;
+      tournamentPriority?: string;
       // branch
+      branchId?: string;
       branchName?: string;
       address?: string;
       city?: string;
       branchPhone?: string;
       branchEmail?: string;
+      openingTime?: string;
+      closingTime?: string;
+      branchStatus?: string;
+      // table
+      tableId?: string;
+      tableName?: string;
+      tableType?: string;
+      tableStatus?: string;
     };
 
     const db = getDb();
@@ -144,6 +166,21 @@ export async function POST(req: Request) {
 
     if (body.action === "update_settings" && body.settings) {
       const allowedKeys = [
+        "club_name",
+        "club_tagline",
+        "flagship_name",
+        "club_address",
+        "club_city",
+        "club_phone",
+        "club_whatsapp",
+        "club_email",
+        "instagram_handle",
+        "twitter_handle",
+        "tiktok_handle",
+        "youtube_handle",
+        "home_announcement",
+        "jersey_price_ksh",
+        "jersey_pickup_note",
         "require_membership_approval",
         "opening_time",
         "closing_time",
@@ -156,6 +193,7 @@ export async function POST(req: Request) {
         "match_confirmation_roles",
         "mpesa_mode",
         "mpesa_shortcode",
+        "mpesa_account_ref",
       ];
 
       const upsert = db.prepare(
@@ -167,12 +205,75 @@ export async function POST(req: Request) {
       db.transaction(() => {
         for (const [k, v] of Object.entries(body.settings!)) {
           if (allowedKeys.includes(k)) {
-            upsert.run(k, String(v));
+            upsert.run(k, String(v ?? "").trim());
           }
+        }
+
+        // Keep primary flagship branch automatically synced when club contact/hours change
+        const s = body.settings!;
+        const updates: string[] = [];
+        const params: unknown[] = [];
+        if (s.flagship_name) {
+          updates.push("name = ?");
+          params.push(s.flagship_name.trim());
+        }
+        if (s.club_address) {
+          updates.push("address = ?");
+          params.push(s.club_address.trim());
+        }
+        if (s.club_city) {
+          updates.push("city = ?");
+          params.push(s.club_city.trim());
+        }
+        if (s.club_phone) {
+          updates.push("phone = ?");
+          params.push(s.club_phone.trim());
+        }
+        if (s.club_email) {
+          updates.push("email = ?");
+          params.push(s.club_email.trim());
+        }
+        if (s.opening_time) {
+          updates.push("opening_time = ?");
+          params.push(s.opening_time.trim());
+        }
+        if (s.closing_time) {
+          updates.push("closing_time = ?");
+          params.push(s.closing_time.trim());
+        }
+        if (updates.length > 0) {
+          params.push("branch-nairobi-flagship");
+          db.prepare(`UPDATE branches SET ${updates.join(", ")} WHERE id = ?`).run(...params);
         }
       })();
 
       recordAudit(admin.id, admin.role, "SETTINGS_UPDATED", "system_settings", "global", body.settings);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "update_package") {
+      if (!body.packageId || !["free", "bronze", "silver", "gold"].includes(body.packageId)) {
+        return NextResponse.json({ error: "Invalid packageId" }, { status: 400 });
+      }
+      const price = Math.max(0, Math.round(Number(body.priceKsh ?? 0)));
+      const credits = Math.max(0, Math.round(Number(body.monthlyCredits ?? 0)));
+      const name = body.packageName?.trim();
+      const priority = body.tournamentPriority?.trim();
+
+      db.prepare(
+        `UPDATE membership_packages
+         SET name = COALESCE(?, name),
+             price_ksh = ?,
+             monthly_credits = ?,
+             tournament_priority = COALESCE(?, tournament_priority)
+         WHERE id = ?`
+      ).run(name || null, price, credits, priority || null, body.packageId);
+
+      recordAudit(admin.id, admin.role, "PACKAGE_UPDATED", "membership_package", body.packageId, {
+        name,
+        price_ksh: price,
+        monthly_credits: credits,
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -190,7 +291,7 @@ export async function POST(req: Request) {
         Math.random().toString(36).slice(2, 5);
       db.prepare(
         `INSERT INTO branches (id, name, slug, address, city, phone, email, opening_time, closing_time, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, '10:00', '23:00', 'coming_soon')`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         body.branchName.trim(),
@@ -198,12 +299,142 @@ export async function POST(req: Request) {
         body.address.trim(),
         body.city?.trim() || "Nairobi",
         body.branchPhone.trim(),
-        body.branchEmail.trim()
+        body.branchEmail.trim(),
+        body.openingTime?.trim() || "10:00",
+        body.closingTime?.trim() || "23:00",
+        body.branchStatus || "coming_soon"
       );
       recordAudit(admin.id, admin.role, "BRANCH_CREATED", "branch", id, {
         name: body.branchName,
       });
       return NextResponse.json({ ok: true, id });
+    }
+
+    if (body.action === "update_branch") {
+      if (!body.branchId || !body.branchName || !body.address || !body.branchPhone || !body.branchEmail) {
+        return NextResponse.json({ error: "Fill in all branch fields." }, { status: 400 });
+      }
+      const status = ["active", "coming_soon", "inactive"].includes(body.branchStatus || "")
+        ? body.branchStatus
+        : "active";
+
+      db.prepare(
+        `UPDATE branches
+         SET name = ?, address = ?, city = ?, phone = ?, email = ?, opening_time = ?, closing_time = ?, status = ?
+         WHERE id = ?`
+      ).run(
+        body.branchName.trim(),
+        body.address.trim(),
+        body.city?.trim() || "Nairobi",
+        body.branchPhone.trim(),
+        body.branchEmail.trim(),
+        body.openingTime?.trim() || "10:00",
+        body.closingTime?.trim() || "23:00",
+        status,
+        body.branchId
+      );
+
+      // Sync primary flagship edits back into global club settings too
+      if (body.branchId === "branch-nairobi-flagship") {
+        const upsert = db.prepare(
+          `INSERT INTO system_settings (key, value, updated_at)
+           VALUES (?, ?, datetime('now'))
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+        );
+        upsert.run("flagship_name", body.branchName.trim());
+        upsert.run("club_address", body.address.trim());
+        upsert.run("club_city", body.city?.trim() || "Nairobi");
+        upsert.run("club_phone", body.branchPhone.trim());
+        upsert.run("club_email", body.branchEmail.trim());
+        upsert.run("opening_time", body.openingTime?.trim() || "10:00");
+        upsert.run("closing_time", body.closingTime?.trim() || "23:00");
+      }
+
+      recordAudit(admin.id, admin.role, "BRANCH_UPDATED", "branch", body.branchId, {
+        name: body.branchName,
+        address: body.address,
+        phone: body.branchPhone,
+        status,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "update_table") {
+      if (!body.tableId || !body.tableName) {
+        return NextResponse.json({ error: "Table ID and name required." }, { status: 400 });
+      }
+      const st = ["available", "occupied", "reserved", "maintenance"].includes(body.tableStatus || "")
+        ? body.tableStatus
+        : "available";
+      db.prepare(
+        `UPDATE pool_tables SET name = ?, table_type = ?, status = ? WHERE id = ?`
+      ).run(
+        body.tableName.trim(),
+        body.tableType?.trim() || "Tournament Blue-Felt Slate",
+        st,
+        body.tableId
+      );
+      recordAudit(admin.id, admin.role, "TABLE_UPDATED", "pool_table", body.tableId, {
+        name: body.tableName,
+        status: st,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "create_table") {
+      if (!body.tableName) {
+        return NextResponse.json({ error: "Enter a name for the new pool table." }, { status: 400 });
+      }
+      const maxRow = db
+        .prepare("SELECT COALESCE(MAX(table_number), 0) as m FROM pool_tables")
+        .get() as { m: number };
+      const nextNum = maxRow.m + 1;
+      const id = `table-${nextNum}`;
+      db.prepare(
+        `INSERT INTO pool_tables (id, branch_id, table_number, name, table_type, status)
+         VALUES (?, 'branch-nairobi-flagship', ?, ?, ?, 'available')`
+      ).run(
+        id,
+        nextNum,
+        body.tableName.trim(),
+        body.tableType?.trim() || "Tournament Blue-Felt Slate"
+      );
+      recordAudit(admin.id, admin.role, "TABLE_CREATED", "pool_table", id, {
+        table_number: nextNum,
+        name: body.tableName,
+      });
+      return NextResponse.json({ ok: true, id, tableNumber: nextNum });
+    }
+
+    if (body.action === "update_admin_profile") {
+      if (!body.fullName || body.fullName.trim().length < 2) {
+        return NextResponse.json({ error: "Enter your full name." }, { status: 400 });
+      }
+      const phone = body.phone?.trim()
+        ? normalizeKenyanPhone(body.phone) || body.phone.trim()
+        : admin.phone;
+
+      if (body.newPassword && body.newPassword.length >= 6) {
+        db.prepare(
+          `UPDATE users SET full_name = ?, nickname = ?, phone = ?, password_hash = ? WHERE id = ?`
+        ).run(
+          body.fullName.trim(),
+          body.nickname?.trim() || null,
+          phone,
+          hashPassword(body.newPassword),
+          admin.id
+        );
+      } else {
+        db.prepare(
+          `UPDATE users SET full_name = ?, nickname = ?, phone = ? WHERE id = ?`
+        ).run(body.fullName.trim(), body.nickname?.trim() || null, phone, admin.id);
+      }
+
+      recordAudit(admin.id, admin.role, "ADMIN_PROFILE_UPDATED", "user", admin.id, {
+        fullName: body.fullName.trim(),
+        passwordChanged: Boolean(body.newPassword && body.newPassword.length >= 6),
+      });
+      return NextResponse.json({ ok: true });
     }
 
     if (body.action === "refund_payment" && body.paymentId) {

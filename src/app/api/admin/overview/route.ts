@@ -214,6 +214,13 @@ export async function GET() {
       .prepare("SELECT * FROM merch_orders ORDER BY datetime(created_at) DESC LIMIT 40")
       .all();
 
+    const packages = db
+      .prepare("SELECT * FROM membership_packages ORDER BY booking_priority DESC")
+      .all();
+    const poolTables = db
+      .prepare("SELECT * FROM pool_tables ORDER BY table_number ASC")
+      .all();
+
     const branches = db.prepare("SELECT * FROM branches ORDER BY status ASC, name ASC").all();
     const settings = getAllSettings();
     const totalGames = (
@@ -237,6 +244,8 @@ export async function GET() {
         totalGames,
       },
       tableUtilization,
+      poolTables,
+      packages,
       staffActivity,
       members,
       pendingMemberships,

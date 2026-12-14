@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Award, Building2, Clock, Shield, Target, Trophy } from "lucide-react";
 import { getDb } from "@/lib/db";
+import { getPublicSiteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
 export default function AboutPage() {
   const db = getDb();
+  const site = getPublicSiteConfig();
   const branches = db
     .prepare("SELECT * FROM branches ORDER BY status ASC, name ASC")
     .all() as {
@@ -25,14 +27,14 @@ export default function AboutPage() {
       <section className="relative border-b border-white/[0.08] py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-xs font-bold tracking-[0.26em] text-[#d4af37] uppercase">
-            About Framaks Arena
+            About {site.clubName}
           </p>
           <h1 className="font-display mt-3 max-w-3xl text-5xl font-bold tracking-wide text-white uppercase sm:text-6xl">
             Elevating Pool Into a True Championship Club Sport
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#a8aebc]">
-            Founded on the ethos <strong className="text-white">Born to Break. Built to Win.</strong>,
-            Framaks Arena blends luxury dark-architectural hospitality with precision billiards
+            Founded on the ethos <strong className="text-white">{site.tagline}</strong>,{" "}
+            {site.clubName} blends luxury dark-architectural hospitality with precision billiards
             equipment, transparent digital game management, and verified competitive rankings.
           </p>
         </div>
@@ -44,7 +46,7 @@ export default function AboutPage() {
           <div className="overflow-hidden rounded-2xl border border-white/10">
             <img
               src="/images/lounge-tables.jpg"
-              alt="Framaks Arena 3 championship tables"
+              alt="Framaks Arena championship tables"
               className="h-[380px] w-full object-cover"
             />
           </div>
@@ -54,10 +56,10 @@ export default function AboutPage() {
                 Our Vision &amp; Club Standards
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[#a6acb9]">
-                We built Framaks Arena to give serious cueists and social players a disciplined,
+                We built {site.clubName} to give serious cueists and social players a disciplined,
                 welcoming arena where every rack matters. Our flagship lounge operates{" "}
-                <strong className="text-white">3 championship 9-foot slate tables</strong> daily
-                from <strong className="text-white">10:00 AM to 11:00 PM</strong>, with every
+                <strong className="text-white">{site.tableCount} championship tournament tables</strong>{" "}
+                daily from <strong className="text-white">{site.hoursDisplay}</strong>, with every
                 table professionally brushed, leveled, and lit for zero-shadow play.
               </p>
             </div>
@@ -69,8 +71,8 @@ export default function AboutPage() {
                   Transparent Play &amp; Credits
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[#9298a7]">
-                  Walk-in games are KSh 30 per player, while monthly M-Pesa memberships unlock
-                  up to 250 games and VIP booking priority.
+                  Walk-in games are KSh {site.walkInGamePrice} per player, while monthly M-Pesa memberships unlock
+                  bundled game credits and VIP booking priority.
                 </p>
               </div>
               <div className="surface-card rounded-xl p-4">

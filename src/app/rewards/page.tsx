@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Award, CheckCircle2, Gift, Infinity as InfinityIcon, Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 
 const EARNING_MATRIX = [
   { matchup: "Registered Member vs Registered Member", p1: "+1 Point", p2: "+1 Point" },
@@ -14,6 +15,7 @@ const EARNING_MATRIX = [
 
 export default function RewardsPage() {
   const { user, refresh } = useAuth();
+  const { config } = useSiteConfig();
   const [redeeming, setRedeeming] = useState(false);
   const [voucher, setVoucher] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -49,9 +51,9 @@ export default function RewardsPage() {
             Loyalty That Never Expires
           </h1>
           <p className="mt-4 max-w-2xl text-base text-[#a4aab8]">
-            Every verified game completed at Framaks Arena rewards registered players with
-            lifetime loyalty points — whether paid individually at KSh 30 or deducted from a
-            Bronze, Silver, or Gold monthly membership.
+            Every verified game completed at {config.clubName} rewards registered players with
+            lifetime loyalty points — whether paid individually at KSh {config.walkInGamePrice} or
+            deducted from a Bronze, Silver, or Gold monthly membership.
           </p>
 
           {/* 3 Hero Metric Blocks */}
@@ -59,7 +61,7 @@ export default function RewardsPage() {
             <div className="surface-card rounded-2xl p-6">
               <Award className="h-6 w-6 text-[#d4af37]" />
               <div className="font-display mt-3 text-4xl font-bold text-white uppercase">
-                1 Point
+                {config.pointsPerGame} Point{config.pointsPerGame === 1 ? "" : "s"}
               </div>
               <p className="mt-1 text-sm text-[#9ca2b2]">
                 Earned per verified completed game by every registered player.
@@ -68,10 +70,10 @@ export default function RewardsPage() {
             <div className="surface-card rounded-2xl border-[#d4af37]/40 p-6">
               <Gift className="h-6 w-6 text-[#d4af37]" />
               <div className="font-display mt-3 text-4xl font-bold text-[#e7c866] uppercase">
-                30 Points
+                {config.pointsForFreeGame} Points
               </div>
               <p className="mt-1 text-sm text-[#9ca2b2]">
-                Instantly redeemable for 1 Free Game worth KSh 30 at any table.
+                Instantly redeemable for 1 Free Game worth KSh {config.walkInGamePrice} at any table.
               </p>
             </div>
             <div className="surface-card rounded-2xl p-6">

@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 
 interface PoolTable {
   id: string;
@@ -42,6 +43,7 @@ interface Reservation {
 
 export default function ReservationsPage() {
   const { user } = useAuth();
+  const { config } = useSiteConfig();
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [tables, setTables] = useState<PoolTable[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -151,17 +153,17 @@ export default function ReservationsPage() {
             Reserve Your Championship Table
           </h1>
           <p className="mt-4 max-w-2xl text-base text-[#a4aab8]">
-            Open to both members and guests daily from{" "}
-            <strong className="text-white">10:00 AM to 11:00 PM</strong> across our{" "}
-            <strong className="text-white">3 championship slate tables</strong>. Priority
-            ranking applies: Gold &gt; Silver &gt; Bronze &gt; Free &gt; Non-Members.
+            Open to both members and guests daily ({config.hoursDisplay}) across our{" "}
+            <strong className="text-white">{config.tableCount} championship slate tables</strong>.
+            Priority ranking applies: Gold &gt; Silver &gt; Bronze &gt; Free &gt; Non-Members.
           </p>
 
           <div className="mt-6 inline-flex items-center gap-2.5 rounded-xl border border-[#d4af37]/30 bg-[#14130d] px-4 py-2.5 text-xs text-[#e7c866]">
             <Info className="h-4 w-4 shrink-0" />
             <span>
-              Reserving a table does NOT deduct any game credit. Credits or KSh 30 fees apply
-              only when a game is completed and recorded at the arena.
+              Reserving a table does NOT deduct any game credit. Credits or KSh{" "}
+              {config.walkInGamePrice} fees apply only when a game is completed and recorded at the
+              arena.
             </span>
           </div>
         </div>
@@ -179,7 +181,8 @@ export default function ReservationsPage() {
                     1. Choose Date &amp; Table
                   </h2>
                   <p className="text-xs text-[#8f96a6]">
-                    1-hour slots • Free cancellation up to 2 hours before start • No deposit required
+                    1-hour slots • Free cancellation up to {config.cancellationWindowHours} hours
+                    before start • No deposit required
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -241,7 +244,7 @@ export default function ReservationsPage() {
               </div>
             </div>
 
-            {/* Hourly Time Slots Grid (10:00 AM – 11:00 PM) */}
+            {/* Hourly Time Slots Grid */}
             <div className="surface-card rounded-2xl p-6">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-2xl font-bold text-white uppercase">
@@ -249,7 +252,7 @@ export default function ReservationsPage() {
                 </h2>
                 <span className="flex items-center gap-1.5 text-xs text-[#9fa5b5]">
                   <Clock className="h-3.5 w-3.5 text-[#d4af37]" />
-                  10:00 AM – 11:00 PM
+                  {config.hoursDisplay}
                 </span>
               </div>
 

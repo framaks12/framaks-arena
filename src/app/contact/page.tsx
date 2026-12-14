@@ -2,8 +2,10 @@
 
 import React, { useState } from "react";
 import { MapPin, Phone, Mail, Clock, Send, CheckCircle2, Loader2 } from "lucide-react";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 
 export default function ContactPage() {
+  const { config } = useSiteConfig();
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -39,26 +41,33 @@ export default function ContactPage() {
     }
   };
 
+  const socials = [
+    config.instagram ? `Instagram ${config.instagram}` : null,
+    config.twitter ? `X / Twitter ${config.twitter}` : null,
+    config.tiktok ? `TikTok ${config.tiktok}` : null,
+    config.youtube ? `YouTube ${config.youtube}` : null,
+  ].filter(Boolean) as string[];
+
   return (
     <div className="bg-[#070709] pb-24">
       <section className="border-b border-white/[0.08] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-xs font-bold tracking-[0.26em] text-[#d4af37] uppercase">
-            Contact Framaks Arena
+            Contact {config.clubName}
           </p>
           <h1 className="font-display mt-3 text-5xl font-bold tracking-wide text-white uppercase sm:text-6xl">
             Visit the Arena or Reach Our Team
           </h1>
           <p className="mt-4 max-w-2xl text-base text-[#a4aab8]">
-            Questions about Bronze, Silver, or Gold memberships, group bookings, corporate
-            tournaments, or branch partnerships? Get in touch directly.
+            Questions about Bronze, Silver, or Gold memberships, group bookings, official
+            jerseys, corporate tournaments, or branch partnerships? Get in touch directly.
           </p>
         </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
         <div className="grid gap-8 lg:grid-cols-12">
-          {/* Contact Details */}
+          {/* Contact Details (Live from Super Admin Settings) */}
           <div className="space-y-5 lg:col-span-5">
             <div className="surface-card rounded-2xl p-6">
               <h2 className="font-display text-2xl font-bold text-white uppercase">
@@ -68,30 +77,35 @@ export default function ContactPage() {
                 <li className="flex items-start gap-3">
                   <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#d4af37]" />
                   <div>
-                    <div className="font-semibold text-white">Westlands Flagship</div>
-                    <div>Woodvale Grove, Westlands, Nairobi, Kenya</div>
+                    <div className="font-semibold text-white">{config.flagshipName}</div>
+                    <div>{config.address}</div>
                   </div>
                 </li>
                 <li className="flex items-start gap-3">
                   <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#d4af37]" />
                   <div>
                     <div className="font-semibold text-white">Operating Hours</div>
-                    <div>Monday – Sunday: 10:00 AM – 11:00 PM</div>
-                    <div className="text-xs text-[#8f96a6]">3 Championship 9ft Slate Tables</div>
+                    <div>Monday – Sunday: {config.hoursDisplay}</div>
+                    <div className="text-xs text-[#8f96a6]">
+                      {config.tableCount} Championship Tables • KSh {config.walkInGamePrice}/game
+                    </div>
                   </div>
                 </li>
                 <li className="flex items-start gap-3">
                   <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#d4af37]" />
                   <div>
                     <div className="font-semibold text-white">Phone &amp; WhatsApp Desk</div>
-                    <div>+254 712 880 400</div>
+                    <div>{config.phone}</div>
+                    {config.whatsapp && config.whatsapp !== config.phone && (
+                      <div className="text-xs text-[#8f96a6]">WhatsApp: {config.whatsapp}</div>
+                    )}
                   </div>
                 </li>
                 <li className="flex items-start gap-3">
                   <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#d4af37]" />
                   <div>
                     <div className="font-semibold text-white">Email</div>
-                    <div>arena@framaks.online</div>
+                    <div>{config.email}</div>
                   </div>
                 </li>
               </ul>
@@ -99,22 +113,20 @@ export default function ContactPage() {
 
             <div className="surface-card rounded-2xl p-6">
               <h3 className="font-display text-xl font-bold text-white uppercase">
-                Follow Framaks Arena
+                Follow {config.clubName}
               </h3>
               <p className="mt-1.5 text-xs text-[#949aa9]">
                 Match highlights, tournament brackets, and Player of the Month spotlights:
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {["Instagram @framaksarena", "X / Twitter @framaksarena", "TikTok @framaksarena", "YouTube Framaks TV"].map(
-                  (social) => (
-                    <span
-                      key={social}
-                      className="rounded-lg border border-white/10 bg-[#0d0e12] px-3 py-1.5 text-xs font-medium text-[#d2d6e0]"
-                    >
-                      {social}
-                    </span>
-                  )
-                )}
+                {socials.map((social) => (
+                  <span
+                    key={social}
+                    className="rounded-lg border border-white/10 bg-[#0d0e12] px-3 py-1.5 text-xs font-medium text-[#d2d6e0]"
+                  >
+                    {social}
+                  </span>
+                ))}
               </div>
             </div>
           </div>
@@ -132,7 +144,7 @@ export default function ContactPage() {
                   Inquiry Received
                 </h3>
                 <p className="mt-1 text-sm text-[#c7f2d4]">
-                  Thank you for contacting Framaks Arena. Our club team will respond shortly.
+                  Thank you for contacting {config.clubName}. Our club team will respond shortly.
                 </p>
                 <button
                   onClick={() => setSent(false)}
@@ -209,7 +221,7 @@ export default function ContactPage() {
                     required
                     value={form.message}
                     onChange={(e) => setForm({ ...form, message: e.target.value })}
-                    placeholder="How can Framaks Arena help you?"
+                    placeholder="How can we help you?"
                     className="input-dark mt-1.5 w-full rounded-xl px-4 py-3 text-sm"
                   />
                 </div>

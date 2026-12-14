@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 
 interface MemberItem {
   id: string;
@@ -86,6 +87,7 @@ interface ReservationRow {
 
 export default function AttendantDeskPage() {
   const { user, loading: authLoading } = useAuth();
+  const { config } = useSiteConfig();
   const [tables, setTables] = useState<EnrichedTable[]>([]);
   const [recentGames, setRecentGames] = useState<GameRow[]>([]);
   const [reservations, setReservations] = useState<ReservationRow[]>([]);
@@ -332,10 +334,10 @@ export default function AttendantDeskPage() {
               Pool Attendant Operations Desk
             </p>
             <h1 className="font-display mt-1 text-4xl font-bold text-white uppercase">
-              Daily Arena Control • 3 Championship Tables
+              Daily Arena Control • {config.tableCount} Championship Tables
             </h1>
             <p className="mt-1 text-xs text-[#9197a6]">
-              On Duty: <strong className="text-white">{user.full_name}</strong> ({user.role.replace("_", " ")}) • Open 10:00 AM – 11:00 PM
+              On Duty: <strong className="text-white">{user.full_name}</strong> ({user.role.replace("_", " ")}) • Open {config.hoursDisplay}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">

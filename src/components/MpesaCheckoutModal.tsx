@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Smartphone, CheckCircle2, XCircle, Loader2, ShieldCheck, RefreshCw, X } from "lucide-react";
+import { useSiteConfig } from "./SiteConfigContext";
 
 interface MpesaCheckoutModalProps {
   open: boolean;
@@ -11,12 +12,6 @@ interface MpesaCheckoutModalProps {
   onSuccess?: () => void;
 }
 
-const PACKAGES = [
-  { id: "bronze" as const, name: "Bronze", price: 3000, credits: 120, priority: "Priority 3" },
-  { id: "silver" as const, name: "Silver", price: 4500, credits: 180, priority: "Priority 2" },
-  { id: "gold" as const, name: "Gold", price: 6000, credits: 250, priority: "Priority 1 (VIP)" },
-];
-
 export function MpesaCheckoutModal({
   open,
   onClose,
@@ -24,6 +19,17 @@ export function MpesaCheckoutModal({
   defaultPhone = "",
   onSuccess,
 }: MpesaCheckoutModalProps) {
+  const { config } = useSiteConfig();
+  const PACKAGES = config.packages
+    .filter((p): p is typeof p & { id: "bronze" | "silver" | "gold" } => p.id !== "free")
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      price: p.price_ksh,
+      credits: p.monthly_credits,
+      priority: p.id === "gold" ? "Priority 1 (VIP)" : p.id === "silver" ? "Priority 2" : "Priority 3",
+    }));
+
   const [packageId, setPackageId] = useState<"bronze" | "silver" | "gold">(defaultPackageId);
   const [phone, setPhone] = useState(defaultPhone);
   const [step, setStep] = useState<"form" | "stk_sent" | "success" | "failed">("form");
@@ -43,7 +49,7 @@ export function MpesaCheckoutModal({
     message?: string;
   } | null>(null);
 
-  const selectedPkg = PACKAGES.find((p) => p.id === packageId) || PACKAGES[2];
+  const selectedPkg = PACKAGES.find((p) => p.id === packageId) || PACKAGES[PACKAGES.length - 1];
 
   const applyPaymentStatus = useCallback(
     (payment: {

@@ -12,11 +12,13 @@ import {
 } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { getPlayerRankings } from "@/lib/rankings";
+import { getPublicSiteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   const db = getDb();
+  const site = getPublicSiteConfig();
   const tables = db
     .prepare("SELECT * FROM pool_tables ORDER BY table_number ASC")
     .all() as { id: string; table_number: number; name: string; status: string }[];
@@ -41,63 +43,35 @@ export default function HomePage() {
 
   const topPlayers = getPlayerRankings("overall").slice(0, 3);
 
-  const tiers = [
-    {
-      name: "Free Member",
-      price: "KSh 0",
-      period: "Forever free",
-      games: "KSh 30 / game",
-      priority: "Standard Access",
-      featured: false,
-      perks: [
-        "Digital QR membership card",
-        "Earn 1 loyalty point per game",
-        "Free tournament & league entry",
-      ],
-    },
-    {
-      name: "Bronze",
-      price: "KSh 3,000",
-      period: "/ month",
-      games: "120 game credits",
-      priority: "Booking Priority 3",
-      featured: false,
-      perks: [
-        "120 monthly games included",
-        "Member table booking priority",
-        "Full Framaks Rewards earnings",
-      ],
-    },
-    {
-      name: "Silver",
-      price: "KSh 4,500",
-      period: "/ month",
-      games: "180 game credits",
-      priority: "Booking Priority 2",
-      featured: false,
-      perks: [
-        "180 monthly games included",
-        "Second-highest booking priority",
-        "Priority tournament registration",
-      ],
-    },
-    {
-      name: "Gold",
-      price: "KSh 6,000",
-      period: "/ month",
-      games: "250 game credits",
-      priority: "VIP Priority 1",
-      featured: true,
-      perks: [
-        "250 monthly games included",
-        "Highest VIP booking priority",
-        "Early tournament seeding & recognition",
-      ],
-    },
-  ];
+  const tiers = site.packages.map((pkg) => ({
+    name: pkg.name,
+    price: `KSh ${pkg.price_ksh.toLocaleString()}`,
+    period: pkg.price_ksh === 0 ? "Forever free" : "/ month",
+    games:
+      pkg.price_ksh === 0
+        ? `KSh ${site.walkInGamePrice} / game`
+        : `${pkg.monthly_credits} game credits`,
+    priority:
+      pkg.id === "gold"
+        ? "VIP Priority 1"
+        : pkg.id === "silver"
+        ? "Booking Priority 2"
+        : pkg.id === "bronze"
+        ? "Booking Priority 3"
+        : "Standard Access",
+    featured: pkg.id === "gold",
+    perks: pkg.features.slice(0, 3),
+  }));
 
   return (
     <div className="bg-[#070709]">
+      {/* LIVE ADMIN ANNOUNCEMENT BANNER (if set in Super Admin Settings) */}
+      {site.homeAnnouncement && (
+        <div className="border-b border-[#d4af37]/30 bg-[#17140b] px-4 py-2.5 text-center text-xs font-semibold tracking-wide text-[#e7c866]">
+          {site.homeAnnouncement}
+        </div>
+      )}
+
       {/* HERO SECTION */}
       <section className="relative overflow-hidden border-b border-white/[0.08]">
         <div className="absolute inset-0">
@@ -113,16 +87,14 @@ export default function HomePage() {
         <div className="relative mx-auto max-w-7xl px-4 pt-20 pb-20 sm:px-6 lg:px-8 lg:pt-28 lg:pb-28">
           <div className="max-w-3xl animate-fade-up">
             <p className="text-xs font-bold tracking-[0.28em] text-[#d4af37] uppercase">
-              Nairobi&apos;s Premier Competitive Pool Club
+              {site.city}&apos;s Premier Competitive Pool Club
             </p>
             <h1 className="font-display mt-4 text-5xl leading-[0.95] font-bold tracking-[0.04em] text-white uppercase sm:text-7xl lg:text-[84px]">
-              FRAMAKS ARENA
-              <span className="mt-1 block text-[#d4af37]">
-                BORN TO BREAK. BUILT TO WIN.
-              </span>
+              {site.clubName}
+              <span className="mt-1 block text-[#d4af37]">{site.tagline}</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-relaxed text-[#c6cad5] sm:text-lg">
-              Precision 9-foot tournament slate tables, seamless M-Pesa monthly memberships,
+              Precision tournament blue-felt tables, seamless M-Pesa monthly memberships,
               lifetime Framaks Rewards loyalty points, and verified club championships —
               built under one integrated arena platform.
             </p>
@@ -163,7 +135,7 @@ export default function HomePage() {
               <div className="font-display mt-1.5 text-2xl font-bold text-white">
                 {availableCount} of {tables.length} Open Now
               </div>
-              <p className="mt-0.5 text-xs text-[#8f96a6]">Open Daily • 10:00 AM – 11:00 PM</p>
+              <p className="mt-0.5 text-xs text-[#8f96a6]">Open Daily • {site.hoursDisplay}</p>
             </div>
 
             <div className="surface-card rounded-xl p-4">
@@ -172,7 +144,7 @@ export default function HomePage() {
                 <Smartphone className="h-4 w-4 text-[#d4af37]" />
               </div>
               <div className="font-display mt-1.5 text-2xl font-bold text-white">
-                KSh 30 <span className="text-base font-normal text-[#9ea3b0]">/ game</span>
+                KSh {site.walkInGamePrice} <span className="text-base font-normal text-[#9ea3b0]">/ game</span>
               </div>
               <p className="mt-0.5 text-xs text-[#8f96a6]">Instant M-Pesa STK Push memberships</p>
             </div>
@@ -183,9 +155,11 @@ export default function HomePage() {
                 <Gift className="h-4 w-4 text-[#d4af37]" />
               </div>
               <div className="font-display mt-1.5 text-2xl font-bold text-white">
-                30 Pts = 1 Free Game
+                {site.pointsForFreeGame} Pts = 1 Free Game
               </div>
-              <p className="mt-0.5 text-xs text-[#8f96a6]">1 pt per game • Points never expire</p>
+              <p className="mt-0.5 text-xs text-[#8f96a6]">
+                {site.pointsPerGame} pt per game • Points never expire
+              </p>
             </div>
 
             <div className="surface-card rounded-xl p-4">
@@ -234,8 +208,8 @@ export default function HomePage() {
                   Priority Table Booking
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[#959bab]">
-                  Reserve any of our 3 tables between 10:00 AM and 11:00 PM with tiered priority
-                  (Gold, Silver, Bronze, then Guests). Zero credits deducted until you play.
+                  Reserve any of our {site.tableCount} tables ({site.hoursDisplay}) with tiered
+                  priority (Gold, Silver, Bronze, then Guests). Zero credits deducted until you play.
                 </p>
               </div>
               <div className="rounded-xl border border-white/[0.08] bg-[#101116] p-4">
@@ -461,10 +435,10 @@ export default function HomePage() {
                 Official Club Merchandise
               </p>
               <h2 className="font-display mt-2 text-4xl font-bold tracking-wide text-white uppercase sm:text-5xl">
-                Wear the Arena Colors — KSh 2,500
+                Wear the Arena Colors — KSh {site.jerseyPriceKsh.toLocaleString()}
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-[#a6acb9]">
-                Step up to the break in the official <strong className="text-white">Framaks Arena Pro Jersey</strong>.
+                Step up to the break in the official <strong className="text-white">{site.clubName} Pro Jersey</strong>.
                 Crafted in breathable tournament dry-fit fabric with our black, championship
                 gold &amp; emerald colorway — complete with complimentary custom player name
                 printing on the back.
@@ -475,7 +449,7 @@ export default function HomePage() {
                   href="/shop"
                   className="btn-gold inline-flex items-center gap-2 rounded-lg px-6 py-3.5 text-xs tracking-wider uppercase"
                 >
-                  Order Official Jersey — KSh 2,500
+                  Order Official Jersey — KSh {site.jerseyPriceKsh.toLocaleString()}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <span className="text-xs text-[#8f96a6]">
@@ -498,7 +472,9 @@ export default function HomePage() {
                 </div>
                 <div className="mt-3 flex items-center justify-between text-xs">
                   <span className="font-bold text-white uppercase">Front — Play • Challenge • Win</span>
-                  <span className="font-mono-code font-bold text-[#e7c866]">KSh 2,500</span>
+                  <span className="font-mono-code font-bold text-[#e7c866]">
+                    KSh {site.jerseyPriceKsh.toLocaleString()}
+                  </span>
                 </div>
               </Link>
 

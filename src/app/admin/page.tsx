@@ -4,15 +4,22 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
+  Crown,
+  Edit3,
+  Globe,
+  LayoutGrid,
   Loader2,
+  Plus,
   Shield,
   Trophy,
+  UserCheck,
   UserPlus,
   Settings,
   FileText,
   DollarSign,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 
 interface AdminOverview {
   financials: {
@@ -37,6 +44,21 @@ interface AdminOverview {
     games_played: number;
     credits_used: number;
     cash_generated: number;
+  }[];
+  poolTables: {
+    id: string;
+    table_number: number;
+    name: string;
+    table_type: string;
+    status: string;
+  }[];
+  packages: {
+    id: string;
+    name: string;
+    price_ksh: number;
+    monthly_credits: number;
+    booking_priority: number;
+    tournament_priority: string;
   }[];
   staffActivity: {
     id: string;
@@ -114,14 +136,19 @@ interface AdminOverview {
     id: string;
     name: string;
     address: string;
+    city: string;
     phone: string;
+    email: string;
+    opening_time: string;
+    closing_time: string;
     status: string;
   }[];
   settings: Record<string, string>;
 }
 
 export default function SuperAdminPortalPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refresh: refreshAuth } = useAuth();
+  const { config, refreshConfig } = useSiteConfig();
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<
@@ -131,6 +158,33 @@ export default function SuperAdminPortalPage() {
 
   // Forms
   const [settingsForm, setSettingsForm] = useState<Record<string, string>>({});
+  const [pkgEdits, setPkgEdits] = useState<
+    Record<string, { name: string; price: string; credits: string; priority: string }>
+  >({});
+  const [tableEdits, setTableEdits] = useState<
+    Record<string, { name: string; type: string; status: string }>
+  >({});
+  const [newTableForm, setNewTableForm] = useState({
+    tableName: "",
+    tableType: "Tournament Blue-Felt Slate",
+  });
+  const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
+  const [editBranchForm, setEditBranchForm] = useState({
+    branchName: "",
+    address: "",
+    city: "Nairobi",
+    branchPhone: "",
+    branchEmail: "",
+    openingTime: "10:00",
+    closingTime: "23:00",
+    branchStatus: "active",
+  });
+  const [profileForm, setProfileForm] = useState({
+    fullName: "",
+    nickname: "",
+    phone: "",
+    newPassword: "",
+  });
   const [staffForm, setStaffForm] = useState({
     fullName: "",
     email: "",
@@ -165,6 +219,22 @@ export default function SuperAdminPortalPage() {
         const json = (await res.json()) as AdminOverview;
         setData(json);
         setSettingsForm(json.settings || {});
+        const pMap: Record<string, { name: string; price: string; credits: string; priority: string }> = {};
+        for (const p of json.packages || []) {
+          pMap[p.id] = {
+            name: p.name,
+            price: String(p.price_ksh),
+            credits: String(p.monthly_credits),
+            priority: p.tournament_priority,
+          };
+        }
+        setPkgEdits(pMap);
+
+        const tMap: Record<string, { name: string; type: string; status: string }> = {};
+        for (const t of json.poolTables || []) {
+          tMap[t.id] = { name: t.name, type: t.table_type, status: t.status };
+        }
+        setTableEdits(tMap);
       }
     } finally {
       setLoading(false);
@@ -175,6 +245,17 @@ export default function SuperAdminPortalPage() {
     if (!authLoading && isAuthorized) load();
     else if (!authLoading) setLoading(false);
   }, [authLoading, isAuthorized, load]);
+
+  useEffect(() => {
+    if (user) {
+      setProfileForm((prev) => ({
+        ...prev,
+        fullName: prev.fullName || user.full_name,
+        nickname: prev.nickname || user.nickname || "",
+        phone: prev.phone || user.phone || "",
+      }));
+    }
+  }, [user]);
 
   const adminPost = async (payload: Record<string, unknown>, okText: string) => {
     setMsg(null);
@@ -188,7 +269,7 @@ export default function SuperAdminPortalPage() {
       setMsg({ type: "err", text: json.error || "Action failed" });
     } else {
       setMsg({ type: "ok", text: okText });
-      load();
+      await Promise.all([load(), refreshConfig(), refreshAuth()]);
     }
   };
 
@@ -293,7 +374,7 @@ export default function SuperAdminPortalPage() {
             { id: "merch", label: `Jersey Orders (${(data.merchOrders || []).length})` },
             { id: "competitions", label: "Create Competition" },
             { id: "staff", label: `Staff & Roles (${data.staffActivity.length})` },
-            { id: "settings", label: "Branches & Settings" },
+            { id: "settings", label: "Club Info & Settings" },
             { id: "audit", label: `Audit Logs (${data.auditLogs.length})` },
           ].map((t) => (
             <button
@@ -314,7 +395,7 @@ export default function SuperAdminPortalPage() {
         {tab === "merch" && (
           <div className="surface-card mt-6 rounded-2xl p-6">
             <h2 className="font-display text-2xl font-bold text-white uppercase">
-              Official Jersey Orders (KSh 2,500)
+              Official Jersey Orders (KSh {config.jerseyPriceKsh.toLocaleString()})
             </h2>
             <p className="mt-1 text-xs text-[#8f96a6]">
               Track M-Pesa jersey orders, custom back-name prints, and desk pickup fulfillment.
@@ -904,216 +985,920 @@ export default function SuperAdminPortalPage() {
           </div>
         )}
 
-        {/* SYSTEM SETTINGS & MULTI-BRANCH */}
+        {/* CLUB INFO, PRICING, PACKAGES, TABLES, BRANCHES & ADMIN PROFILE */}
         {tab === "settings" && (
-          <div className="mt-6 grid gap-6 lg:grid-cols-12">
-            <div className="surface-card rounded-2xl p-6 lg:col-span-7">
-              <div className="flex items-center gap-2">
-                <Settings className="h-5 w-5 text-[#d4af37]" />
-                <h2 className="font-display text-2xl font-bold text-white uppercase">
-                  Arena Rules &amp; Daraja Policy Settings
-                </h2>
-              </div>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
-                    Membership Activation Policy
-                  </label>
-                  <select
-                    value={settingsForm.require_membership_approval || "0"}
-                    onChange={(e) =>
-                      setSettingsForm({
-                        ...settingsForm,
-                        require_membership_approval: e.target.value,
-                      })
-                    }
-                    className="input-dark mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs"
-                  >
-                    <option value="0">Auto-Activate on Verified M-Pesa Callback</option>
-                    <option value="1">Require Super Admin Manual Approval</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
-                    M-Pesa Environment Mode
-                  </label>
-                  <select
-                    value={settingsForm.mpesa_mode || "sandbox"}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, mpesa_mode: e.target.value })
-                    }
-                    className="input-dark mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs"
-                  >
-                    <option value="sandbox">Interactive Built-in Simulator</option>
-                    <option value="daraja_sandbox">Safaricom Daraja Sandbox API</option>
-                    <option value="production">Safaricom Daraja Production Live</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
-                    Opening Time
-                  </label>
-                  <input
-                    value={settingsForm.opening_time || "10:00"}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, opening_time: e.target.value })
-                    }
-                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
-                    Closing Time
-                  </label>
-                  <input
-                    value={settingsForm.closing_time || "23:00"}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, closing_time: e.target.value })
-                    }
-                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
-                    Walk-in Game Price (KSh)
-                  </label>
-                  <input
-                    value={settingsForm.walk_in_game_price || "30"}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, walk_in_game_price: e.target.value })
-                    }
-                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
-                    Paybill / Till Shortcode
-                  </label>
-                  <input
-                    value={settingsForm.mpesa_shortcode || "174379"}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, mpesa_shortcode: e.target.value })
-                    }
-                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
-                  />
+          <div className="mt-6 space-y-6">
+            {/* 1. CLUB IDENTITY, ADDRESS, CONTACTS, SOCIALS & MERCH */}
+            <div className="surface-card rounded-2xl p-6">
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-2">
+                  <Globe className="h-5 w-5 text-[#d4af37]" />
+                  <div>
+                    <h2 className="font-display text-2xl font-bold text-white uppercase">
+                      Club Contact, Address, Socials &amp; Merch Pricing
+                    </h2>
+                    <p className="text-xs text-[#8f96a6]">
+                      Changes here update the Footer, Contact page, Homepage, About page, and Jersey Shop immediately — no rebuild needed.
+                    </p>
+                  </div>
                 </div>
               </div>
-              <div className="mt-6 flex flex-wrap gap-3">
+
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">Club Name</label>
+                  <input
+                    value={settingsForm.club_name || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_name: e.target.value })}
+                    placeholder="FRAMAKS ARENA"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">Club Tagline</label>
+                  <input
+                    value={settingsForm.club_tagline || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_tagline: e.target.value })}
+                    placeholder="Born to Break. Built to Win."
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                    Flagship Branch Name
+                  </label>
+                  <input
+                    value={settingsForm.flagship_name || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, flagship_name: e.target.value })}
+                    placeholder="Framaks Arena — Nairobi Flagship"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#e7c866] uppercase">
+                    Physical Address (Shown on Contact &amp; Footer)
+                  </label>
+                  <input
+                    value={settingsForm.club_address || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_address: e.target.value })}
+                    placeholder="e.g. Ground Floor, Arcade Plaza, Ngong Road, Nairobi"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">City / Town</label>
+                  <input
+                    value={settingsForm.club_city || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_city: e.target.value })}
+                    placeholder="Nairobi"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#e7c866] uppercase">
+                    Phone Number (Calls &amp; Desk)
+                  </label>
+                  <input
+                    value={settingsForm.club_phone || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_phone: e.target.value })}
+                    placeholder="+254 7XX XXX XXX"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#e7c866] uppercase">
+                    WhatsApp Number
+                  </label>
+                  <input
+                    value={settingsForm.club_whatsapp || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_whatsapp: e.target.value })}
+                    placeholder="+254 7XX XXX XXX"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#e7c866] uppercase">
+                    Official Club Email
+                  </label>
+                  <input
+                    type="email"
+                    value={settingsForm.club_email || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, club_email: e.target.value })}
+                    placeholder="arena@framaks.online"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">Instagram Handle</label>
+                  <input
+                    value={settingsForm.instagram_handle || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, instagram_handle: e.target.value })}
+                    placeholder="@framaksarena"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">X / Twitter Handle</label>
+                  <input
+                    value={settingsForm.twitter_handle || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, twitter_handle: e.target.value })}
+                    placeholder="@FramaksArenaKE"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">TikTok Handle</label>
+                  <input
+                    value={settingsForm.tiktok_handle || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, tiktok_handle: e.target.value })}
+                    placeholder="@framaksarena"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">YouTube Channel</label>
+                  <input
+                    value={settingsForm.youtube_handle || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, youtube_handle: e.target.value })}
+                    placeholder="Framaks Arena Pool TV"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                    Official Jersey Price (KSh)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={settingsForm.jersey_price_ksh || "2500"}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, jersey_price_ksh: e.target.value })}
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                    Jersey Pickup Note
+                  </label>
+                  <input
+                    value={settingsForm.jersey_pickup_note || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, jersey_pickup_note: e.target.value })}
+                    placeholder="Collect at the Framaks Arena front desk"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                    Homepage Announcement Banner (Optional — leave blank to hide)
+                  </label>
+                  <input
+                    value={settingsForm.home_announcement || ""}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, home_announcement: e.target.value })}
+                    placeholder="e.g. Friday Night 8-Ball Open kicks off at 7:00 PM — Free Entry!"
+                    className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <button
                   onClick={() =>
                     adminPost(
                       { action: "update_settings", settings: settingsForm },
-                      "System settings saved & logged in audit trail."
+                      "Club details, address, phone, socials & merch pricing updated live!"
                     )
                   }
                   className="btn-gold rounded-xl px-6 py-3 text-xs uppercase"
                 >
-                  Save System Configuration
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setMsg(null);
-                    const res = await fetch("/api/mpesa/config-check", { method: "POST" });
-                    const json = await res.json();
-                    if (res.ok && json.ok) {
-                      setMsg({
-                        type: "ok",
-                        text: `${json.message} (Paybill/Shortcode: ${json.shortcode}, ${json.latencyMs}ms)`,
-                      });
-                    } else {
-                      setMsg({
-                        type: "err",
-                        text: json.error || "Daraja OAuth check failed. Verify .env credentials.",
-                      });
-                    }
-                  }}
-                  className="btn-ghost rounded-xl px-5 py-3 text-xs uppercase"
-                >
-                  Test Daraja OAuth Connection
+                  Save Club Details &amp; Public Info
                 </button>
               </div>
-              <p className="mt-3 text-[11px] text-[#888e9e]">
-                Note: Server <code className="text-[#e7c866]">.env</code> values (
-                <code className="text-white">MPESA_MODE</code>,{" "}
-                <code className="text-white">MPESA_SHORTCODE</code>, Consumer Key/Secret &amp; Passkey)
-                automatically take priority in production and are never exposed to browsers.
-              </p>
             </div>
 
-            <div className="surface-card rounded-2xl p-6 lg:col-span-5">
-              <div className="flex items-center gap-2">
-                <Building2 className="h-5 w-5 text-[#d4af37]" />
-                <h2 className="font-display text-2xl font-bold text-white uppercase">
-                  Multi-Branch Management
-                </h2>
-              </div>
-              <div className="mt-4 space-y-2.5">
-                {data.branches.map((b) => (
-                  <div
-                    key={b.id}
-                    className="rounded-xl border border-white/[0.06] bg-[#0b0c10] p-3.5 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">{b.name}</span>
-                      <span className="text-[10px] font-bold text-[#e7c866] uppercase">
-                        {b.status.replace("_", " ")}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-[#888e9e]">{b.address}</div>
+            {/* 2. ARENA OPERATIONS, LOYALTY & DARAJA + 3. SUPER ADMIN PROFILE */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="surface-card rounded-2xl p-6 lg:col-span-7">
+                <div className="flex items-center gap-2">
+                  <Settings className="h-5 w-5 text-[#d4af37]" />
+                  <h2 className="font-display text-2xl font-bold text-white uppercase">
+                    Arena Rules, Loyalty &amp; Daraja Settings
+                  </h2>
+                </div>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Membership Activation Policy
+                    </label>
+                    <select
+                      value={settingsForm.require_membership_approval || "0"}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          require_membership_approval: e.target.value,
+                        })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs"
+                    >
+                      <option value="0">Auto-Activate on Verified M-Pesa Callback</option>
+                      <option value="1">Require Super Admin Manual Approval</option>
+                    </select>
                   </div>
-                ))}
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      M-Pesa Environment Mode
+                    </label>
+                    <select
+                      value={settingsForm.mpesa_mode || "sandbox"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, mpesa_mode: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3 py-2.5 text-xs"
+                    >
+                      <option value="sandbox">Interactive Built-in Simulator</option>
+                      <option value="daraja_sandbox">Safaricom Daraja Sandbox API</option>
+                      <option value="production">Safaricom Daraja Production Live</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Opening Time (24h, e.g. 10:00)
+                    </label>
+                    <input
+                      value={settingsForm.opening_time || "10:00"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, opening_time: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Closing Time (24h, e.g. 23:00)
+                    </label>
+                    <input
+                      value={settingsForm.closing_time || "23:00"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, closing_time: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Walk-in Game Price (KSh)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={settingsForm.walk_in_game_price || "30"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, walk_in_game_price: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Free Cancel Window (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={settingsForm.cancellation_window_hours || "2"}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          cancellation_window_hours: e.target.value,
+                        })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Points Earned per Game
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={settingsForm.points_per_game || "1"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, points_per_game: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Points for 1 Free Game
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={settingsForm.points_for_free_game || "30"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, points_for_free_game: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      Paybill / Till Shortcode
+                    </label>
+                    <input
+                      value={settingsForm.mpesa_shortcode || "174379"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, mpesa_shortcode: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      M-Pesa Account Reference Prefix
+                    </label>
+                    <input
+                      value={settingsForm.mpesa_account_ref || "FRAMAKS"}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, mpesa_account_ref: e.target.value })
+                      }
+                      className="input-dark mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    onClick={() =>
+                      adminPost(
+                        { action: "update_settings", settings: settingsForm },
+                        "Arena rules & Daraja settings saved & logged in audit trail."
+                      )
+                    }
+                    className="btn-gold rounded-xl px-6 py-3 text-xs uppercase"
+                  >
+                    Save System Configuration
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMsg(null);
+                      const res = await fetch("/api/mpesa/config-check", { method: "POST" });
+                      const json = await res.json();
+                      if (res.ok && json.ok) {
+                        setMsg({
+                          type: "ok",
+                          text: `${json.message} (Paybill/Shortcode: ${json.shortcode}, ${json.latencyMs}ms)`,
+                        });
+                      } else {
+                        setMsg({
+                          type: "err",
+                          text: json.error || "Daraja OAuth check failed. Verify .env credentials.",
+                        });
+                      }
+                    }}
+                    className="btn-ghost rounded-xl px-5 py-3 text-xs uppercase"
+                  >
+                    Test Daraja OAuth Connection
+                  </button>
+                </div>
+                <p className="mt-3 text-[11px] text-[#888e9e]">
+                  Note: Server <code className="text-[#e7c866]">.env</code> values (
+                  <code className="text-white">MPESA_MODE</code>,{" "}
+                  <code className="text-white">MPESA_SHORTCODE</code>, Consumer Key/Secret &amp; Passkey)
+                  automatically take priority in production and are never exposed to browsers.
+                </p>
               </div>
+
+              {/* SUPER ADMIN PROFILE */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  adminPost({ action: "create_branch", ...branchForm }, "New branch added!");
-                  setBranchForm({
-                    branchName: "",
-                    address: "",
-                    city: "Nairobi",
-                    branchPhone: "",
-                    branchEmail: "",
-                  });
+                  adminPost(
+                    { action: "update_admin_profile", ...profileForm },
+                    "Super Admin profile updated!"
+                  );
+                  setProfileForm((prev) => ({ ...prev, newPassword: "" }));
                 }}
-                className="mt-5 space-y-2.5 border-t border-white/[0.08] pt-4"
+                className="surface-card rounded-2xl p-6 lg:col-span-5"
               >
-                <div className="text-xs font-bold text-[#d4af37] uppercase">Add Future Branch</div>
-                <input
-                  required
-                  placeholder="Branch Name (e.g. Mombasa Road Arena)"
-                  value={branchForm.branchName}
-                  onChange={(e) => setBranchForm({ ...branchForm, branchName: e.target.value })}
-                  className="input-dark w-full rounded-lg px-3 py-2 text-xs"
-                />
-                <input
-                  required
-                  placeholder="Address"
-                  value={branchForm.address}
-                  onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
-                  className="input-dark w-full rounded-lg px-3 py-2 text-xs"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    required
-                    placeholder="Phone"
-                    value={branchForm.branchPhone}
-                    onChange={(e) => setBranchForm({ ...branchForm, branchPhone: e.target.value })}
-                    className="input-dark rounded-lg px-3 py-2 text-xs"
-                  />
-                  <input
-                    required
-                    type="email"
-                    placeholder="Email"
-                    value={branchForm.branchEmail}
-                    onChange={(e) => setBranchForm({ ...branchForm, branchEmail: e.target.value })}
-                    className="input-dark rounded-lg px-3 py-2 text-xs"
-                  />
+                <div className="flex items-center gap-2">
+                  <UserCheck className="h-5 w-5 text-[#d4af37]" />
+                  <h2 className="font-display text-2xl font-bold text-white uppercase">
+                    My Admin Profile
+                  </h2>
                 </div>
-                <button type="submit" className="btn-ghost w-full rounded-lg py-2.5 text-xs uppercase">
-                  Add Branch Location
-                </button>
+                <p className="mt-1 text-xs text-[#8f96a6]">
+                  Update your display name, nickname, phone number, or change your Super Admin password.
+                </p>
+                <div className="mt-5 space-y-3.5">
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">Full Name</label>
+                    <input
+                      required
+                      value={profileForm.fullName}
+                      onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                      placeholder="Franklin Makamba"
+                      className="input-dark mt-1 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">Nickname / Title</label>
+                    <input
+                      value={profileForm.nickname}
+                      onChange={(e) => setProfileForm({ ...profileForm, nickname: e.target.value })}
+                      placeholder="Founder"
+                      className="input-dark mt-1 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">Admin Phone</label>
+                    <input
+                      value={profileForm.phone}
+                      onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                      placeholder="0700..."
+                      className="input-dark mt-1 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#9fa5b5] uppercase">
+                      New Password (Leave blank to keep current)
+                    </label>
+                    <input
+                      type="password"
+                      minLength={6}
+                      value={profileForm.newPassword}
+                      onChange={(e) =>
+                        setProfileForm({ ...profileForm, newPassword: e.target.value })
+                      }
+                      placeholder="Min 6 characters"
+                      className="input-dark mt-1 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <button type="submit" className="btn-gold w-full rounded-xl py-3 text-xs uppercase">
+                    Update My Admin Profile
+                  </button>
+                </div>
               </form>
+            </div>
+
+            {/* 4. MEMBERSHIP PACKAGES PRICING & CREDITS */}
+            <div className="surface-card rounded-2xl p-6">
+              <div className="flex items-center gap-2">
+                <Crown className="h-5 w-5 text-[#d4af37]" />
+                <div>
+                  <h2 className="font-display text-2xl font-bold text-white uppercase">
+                    Membership Packages &amp; Monthly Pricing
+                  </h2>
+                  <p className="text-xs text-[#8f96a6]">
+                    Edit tier names, monthly M-Pesa subscription prices, and included game credits live.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {(data.packages || []).map((pkg) => {
+                  const edit = pkgEdits[pkg.id] || {
+                    name: pkg.name,
+                    price: String(pkg.price_ksh),
+                    credits: String(pkg.monthly_credits),
+                    priority: pkg.tournament_priority,
+                  };
+                  return (
+                    <div
+                      key={pkg.id}
+                      className="rounded-xl border border-white/[0.08] bg-[#0b0c10] p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-display text-lg font-bold text-[#e7c866] uppercase">
+                          {pkg.id}
+                        </span>
+                        <span className="text-[10px] font-semibold text-[#888e9e] uppercase">
+                          Priority #{pkg.booking_priority}
+                        </span>
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold text-[#9fa5b5] uppercase">
+                          Tier Name
+                        </label>
+                        <input
+                          value={edit.name}
+                          onChange={(e) =>
+                            setPkgEdits({
+                              ...pkgEdits,
+                              [pkg.id]: { ...edit, name: e.target.value },
+                            })
+                          }
+                          className="input-dark mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-semibold text-[#9fa5b5] uppercase">
+                            Price (KSh)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={edit.price}
+                            onChange={(e) =>
+                              setPkgEdits({
+                                ...pkgEdits,
+                                [pkg.id]: { ...edit, price: e.target.value },
+                              })
+                            }
+                            className="input-dark mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold text-[#9fa5b5] uppercase">
+                            Games/Mo
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={edit.credits}
+                            onChange={(e) =>
+                              setPkgEdits({
+                                ...pkgEdits,
+                                [pkg.id]: { ...edit, credits: e.target.value },
+                              })
+                            }
+                            className="input-dark mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold text-[#9fa5b5] uppercase">
+                          Tournament Priority
+                        </label>
+                        <input
+                          value={edit.priority}
+                          onChange={(e) =>
+                            setPkgEdits({
+                              ...pkgEdits,
+                              [pkg.id]: { ...edit, priority: e.target.value },
+                            })
+                          }
+                          className="input-dark mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          adminPost(
+                            {
+                              action: "update_package",
+                              packageId: pkg.id,
+                              packageName: edit.name,
+                              priceKsh: Number(edit.price),
+                              monthlyCredits: Number(edit.credits),
+                              tournamentPriority: edit.priority,
+                            },
+                            `Updated ${edit.name} package (KSh ${Number(edit.price).toLocaleString()} / ${edit.credits} games)!`
+                          )
+                        }
+                        className="btn-ghost w-full rounded-lg py-2 text-[11px] uppercase"
+                      >
+                        Save {pkg.id} Tier
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 5. POOL TABLES MANAGER + 6. MULTI-BRANCH MANAGEMENT */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="surface-card rounded-2xl p-6 lg:col-span-6">
+                <div className="flex items-center gap-2">
+                  <LayoutGrid className="h-5 w-5 text-[#d4af37]" />
+                  <h2 className="font-display text-2xl font-bold text-white uppercase">
+                    Pool Tables Manager ({(data.poolTables || []).length})
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-[#8f96a6]">
+                  Rename tables, switch maintenance status, or add new tables as the arena expands.
+                </p>
+                <div className="mt-4 space-y-3">
+                  {(data.poolTables || []).map((t) => {
+                    const edit = tableEdits[t.id] || {
+                      name: t.name,
+                      type: t.table_type,
+                      status: t.status,
+                    };
+                    return (
+                      <div
+                        key={t.id}
+                        className="rounded-xl border border-white/[0.06] bg-[#0b0c10] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono-code font-bold text-[#e7c866]">
+                            Table #{t.table_number}
+                          </span>
+                          <select
+                            value={edit.status}
+                            onChange={(e) =>
+                              setTableEdits({
+                                ...tableEdits,
+                                [t.id]: { ...edit, status: e.target.value },
+                              })
+                            }
+                            className="input-dark rounded-lg px-2.5 py-1 text-[11px]"
+                          >
+                            <option value="available">Available</option>
+                            <option value="occupied">Occupied</option>
+                            <option value="reserved">Reserved</option>
+                            <option value="maintenance">Maintenance</option>
+                          </select>
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <input
+                            value={edit.name}
+                            onChange={(e) =>
+                              setTableEdits({
+                                ...tableEdits,
+                                [t.id]: { ...edit, name: e.target.value },
+                              })
+                            }
+                            placeholder="Table Display Name"
+                            className="input-dark rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            value={edit.type}
+                            onChange={(e) =>
+                              setTableEdits({
+                                ...tableEdits,
+                                [t.id]: { ...edit, type: e.target.value },
+                              })
+                            }
+                            placeholder="Table Surface / Type"
+                            className="input-dark rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            adminPost(
+                              {
+                                action: "update_table",
+                                tableId: t.id,
+                                tableName: edit.name,
+                                tableType: edit.type,
+                                tableStatus: edit.status,
+                              },
+                              `Saved Table #${t.table_number} settings!`
+                            )
+                          }
+                          className="btn-ghost rounded-lg px-3 py-1.5 text-[11px] uppercase"
+                        >
+                          Save Table #{t.table_number}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    adminPost(
+                      { action: "create_table", ...newTableForm },
+                      `Added new pool table "${newTableForm.tableName}"!`
+                    );
+                    setNewTableForm({
+                      tableName: "",
+                      tableType: "Tournament Blue-Felt Slate",
+                    });
+                  }}
+                  className="mt-5 space-y-2.5 border-t border-white/[0.08] pt-4"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#d4af37] uppercase">
+                    <Plus className="h-3.5 w-3.5" /> Add New Pool Table
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      required
+                      placeholder="e.g. Table 4 — VIP Championship"
+                      value={newTableForm.tableName}
+                      onChange={(e) =>
+                        setNewTableForm({ ...newTableForm, tableName: e.target.value })
+                      }
+                      className="input-dark rounded-lg px-3 py-2 text-xs"
+                    />
+                    <input
+                      required
+                      placeholder="Surface / Spec"
+                      value={newTableForm.tableType}
+                      onChange={(e) =>
+                        setNewTableForm({ ...newTableForm, tableType: e.target.value })
+                      }
+                      className="input-dark rounded-lg px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <button type="submit" className="btn-ghost w-full rounded-lg py-2.5 text-xs uppercase">
+                    Add Pool Table
+                  </button>
+                </form>
+              </div>
+
+              {/* MULTI-BRANCH MANAGEMENT */}
+              <div className="surface-card rounded-2xl p-6 lg:col-span-6">
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-5 w-5 text-[#d4af37]" />
+                  <h2 className="font-display text-2xl font-bold text-white uppercase">
+                    Multi-Branch Management
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-[#8f96a6]">
+                  Edit your flagship location or add new Framaks Arena branches.
+                </p>
+                <div className="mt-4 space-y-2.5">
+                  {data.branches.map((b) => (
+                    <div
+                      key={b.id}
+                      className="rounded-xl border border-white/[0.06] bg-[#0b0c10] p-3.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-white">{b.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-[#e7c866] uppercase">
+                            {b.status.replace("_", " ")}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (editingBranchId === b.id) {
+                                setEditingBranchId(null);
+                              } else {
+                                setEditingBranchId(b.id);
+                                setEditBranchForm({
+                                  branchName: b.name,
+                                  address: b.address,
+                                  city: b.city || "Nairobi",
+                                  branchPhone: b.phone,
+                                  branchEmail: b.email,
+                                  openingTime: b.opening_time || "10:00",
+                                  closingTime: b.closing_time || "23:00",
+                                  branchStatus: b.status || "active",
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#d4af37] hover:text-[#09090b]"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            {editingBranchId === b.id ? "Close" : "Edit"}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-1 text-[#888e9e]">
+                        {b.address} • {b.phone} • {b.email}
+                      </div>
+
+                      {editingBranchId === b.id && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            adminPost(
+                              { action: "update_branch", branchId: b.id, ...editBranchForm },
+                              `Updated branch "${editBranchForm.branchName}"!`
+                            );
+                            setEditingBranchId(null);
+                          }}
+                          className="mt-3 space-y-2 border-t border-white/10 pt-3"
+                        >
+                          <input
+                            required
+                            value={editBranchForm.branchName}
+                            onChange={(e) =>
+                              setEditBranchForm({ ...editBranchForm, branchName: e.target.value })
+                            }
+                            placeholder="Branch Name"
+                            className="input-dark w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            required
+                            value={editBranchForm.address}
+                            onChange={(e) =>
+                              setEditBranchForm({ ...editBranchForm, address: e.target.value })
+                            }
+                            placeholder="Branch Address"
+                            className="input-dark w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              required
+                              value={editBranchForm.branchPhone}
+                              onChange={(e) =>
+                                setEditBranchForm({ ...editBranchForm, branchPhone: e.target.value })
+                              }
+                              placeholder="Phone"
+                              className="input-dark rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              required
+                              type="email"
+                              value={editBranchForm.branchEmail}
+                              onChange={(e) =>
+                                setEditBranchForm({ ...editBranchForm, branchEmail: e.target.value })
+                              }
+                              placeholder="Email"
+                              className="input-dark rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            <input
+                              value={editBranchForm.openingTime}
+                              onChange={(e) =>
+                                setEditBranchForm({ ...editBranchForm, openingTime: e.target.value })
+                              }
+                              placeholder="10:00"
+                              className="input-dark rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              value={editBranchForm.closingTime}
+                              onChange={(e) =>
+                                setEditBranchForm({ ...editBranchForm, closingTime: e.target.value })
+                              }
+                              placeholder="23:00"
+                              className="input-dark rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <select
+                              value={editBranchForm.branchStatus}
+                              onChange={(e) =>
+                                setEditBranchForm({ ...editBranchForm, branchStatus: e.target.value })
+                              }
+                              className="input-dark rounded-lg px-2 py-1.5 text-xs"
+                            >
+                              <option value="active">Active</option>
+                              <option value="coming_soon">Coming Soon</option>
+                              <option value="inactive">Inactive</option>
+                            </select>
+                          </div>
+                          <button type="submit" className="btn-gold w-full rounded-lg py-2 text-[11px] uppercase">
+                            Save Branch Changes
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    adminPost({ action: "create_branch", ...branchForm }, "New branch added!");
+                    setBranchForm({
+                      branchName: "",
+                      address: "",
+                      city: "Nairobi",
+                      branchPhone: "",
+                      branchEmail: "",
+                    });
+                  }}
+                  className="mt-5 space-y-2.5 border-t border-white/[0.08] pt-4"
+                >
+                  <div className="text-xs font-bold text-[#d4af37] uppercase">Add Future Branch</div>
+                  <input
+                    required
+                    placeholder="Branch Name (e.g. Mombasa Road Arena)"
+                    value={branchForm.branchName}
+                    onChange={(e) => setBranchForm({ ...branchForm, branchName: e.target.value })}
+                    className="input-dark w-full rounded-lg px-3 py-2 text-xs"
+                  />
+                  <input
+                    required
+                    placeholder="Address"
+                    value={branchForm.address}
+                    onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}
+                    className="input-dark w-full rounded-lg px-3 py-2 text-xs"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      required
+                      placeholder="Phone"
+                      value={branchForm.branchPhone}
+                      onChange={(e) => setBranchForm({ ...branchForm, branchPhone: e.target.value })}
+                      className="input-dark rounded-lg px-3 py-2 text-xs"
+                    />
+                    <input
+                      required
+                      type="email"
+                      placeholder="Email"
+                      value={branchForm.branchEmail}
+                      onChange={(e) => setBranchForm({ ...branchForm, branchEmail: e.target.value })}
+                      className="input-dark rounded-lg px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <button type="submit" className="btn-ghost w-full rounded-lg py-2.5 text-xs uppercase">
+                    Add Branch Location
+                  </button>
+                </form>
+              </div>
             </div>
           </div>
         )}

@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 
 interface MerchOrder {
   id: string;
@@ -29,10 +30,11 @@ interface MerchOrder {
 }
 
 const SIZES = ["S", "M", "L", "XL", "XXL"] as const;
-const UNIT_PRICE = 2500;
 
 export default function ShopPage() {
   const { user } = useAuth();
+  const { config } = useSiteConfig();
+  const UNIT_PRICE = config.jerseyPriceKsh || 2500;
   const [view, setView] = useState<"front" | "back" | "action">("front");
   const [size, setSize] = useState<(typeof SIZES)[number]>("L");
   const [customBackName, setCustomBackName] = useState("");
@@ -264,7 +266,7 @@ export default function ShopPage() {
             Official Framaks Arena Apparel
           </p>
           <h1 className="font-display mt-2 text-5xl font-bold tracking-wide text-white uppercase sm:text-6xl">
-            Official Club Jersey — KSh 2,500
+            Official Club Jersey — KSh {UNIT_PRICE.toLocaleString()}
           </h1>
           <p className="mt-3 max-w-2xl text-base text-[#a4aab8]">
             Represent Framaks Arena on tournament nights. Pro-grade black, gold &amp; emerald
@@ -287,7 +289,7 @@ export default function ShopPage() {
                     : "Worn Inside Framaks Arena"}
                 </span>
                 <span className="font-mono-code text-xs font-bold text-[#e7c866]">
-                  KSh 2,500
+                  KSh {UNIT_PRICE.toLocaleString()}
                 </span>
               </div>
 
@@ -372,7 +374,7 @@ export default function ShopPage() {
                   "Breathable tournament dry-fit sublimated athletic fabric",
                   "Signature FA 8-ball crest, gold sleeve rings & emerald side mesh",
                   "Free personalized player name printed on the back",
-                  "Ready for pickup at Framaks Arena Westlands desk",
+                  config.jerseyPickupNote,
                 ].map((f) => (
                   <li key={f} className="flex items-start gap-2">
                     <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#d4af37]" />

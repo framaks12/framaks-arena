@@ -525,6 +525,52 @@ function seedMerchIfEmpty(db: DbClient) {
   }
 }
 
+function ensureDefaultSettingsAndMigrations(db: DbClient) {
+  // Update seeded Super Admin name to Franklin Makamba on existing databases safely
+  db.prepare(
+    `UPDATE users SET full_name = 'Franklin Makamba' WHERE id = 'user-super-admin' AND full_name = 'Francis Makau'`
+  ).run();
+
+  // Ensure all live-editable club settings exist on both fresh & upgraded databases
+  const defaults: [string, string][] = [
+    ["club_name", "Framaks Arena"],
+    ["club_tagline", "BORN TO BREAK. BUILT TO WIN."],
+    ["flagship_name", "Framaks Arena — Flagship Club"],
+    ["club_address", "Woodvale Grove, Westlands, Nairobi, Kenya"],
+    ["club_city", "Nairobi"],
+    ["club_phone", "+254 712 880 400"],
+    ["club_whatsapp", "+254 712 880 400"],
+    ["club_email", "arena@framaks.online"],
+    ["instagram_handle", "@framaksarena"],
+    ["twitter_handle", "@framaksarena"],
+    ["tiktok_handle", "@framaksarena"],
+    ["youtube_handle", "Framaks TV"],
+    ["home_announcement", ""],
+    ["jersey_price_ksh", "2500"],
+    ["jersey_pickup_note", "Ready for pickup at the Framaks Arena desk"],
+    ["require_membership_approval", "0"],
+    ["opening_time", "10:00"],
+    ["closing_time", "23:00"],
+    ["booking_duration_minutes", "60"],
+    ["cancellation_window_hours", "2"],
+    ["deposit_required", "0"],
+    ["walk_in_game_price", "30"],
+    ["points_per_game", "1"],
+    ["points_for_free_game", "30"],
+    ["match_confirmation_roles", "super_admin,pool_attendant"],
+    ["mpesa_mode", process.env.MPESA_MODE || "sandbox"],
+    ["mpesa_shortcode", process.env.MPESA_SHORTCODE || "174379"],
+    ["mpesa_account_ref", "FRAMAKS ARENA"],
+  ];
+
+  const insertIgnore = db.prepare(
+    `INSERT OR IGNORE INTO system_settings (key, value) VALUES (?, ?)`
+  );
+  for (const [k, v] of defaults) {
+    insertIgnore.run(k, v);
+  }
+}
+
 function seedIfEmpty(db: DbClient) {
   const branchCount = (
     db.prepare("SELECT COUNT(*) as count FROM branches").get() as { count: number }
@@ -536,6 +582,7 @@ function seedIfEmpty(db: DbClient) {
     db.prepare(
       `UPDATE branches SET email = REPLACE(email, '@framaksarena.co.ke', '@framaks.online') WHERE email LIKE '%@framaksarena.co.ke'`
     ).run();
+    ensureDefaultSettingsAndMigrations(db);
     seedMerchIfEmpty(db);
     return;
   }
@@ -550,7 +597,7 @@ function seedIfEmpty(db: DbClient) {
       mainBranchId,
       "Framaks Arena — Flagship Club",
       "nairobi-flagship",
-      "Woodvale Grove, Westlands, Nairobi",
+      "Woodvale Grove, Westlands, Nairobi, Kenya",
       "Nairobi",
       "+254 712 880 400",
       "arena@framaks.online",
@@ -714,7 +761,7 @@ function seedIfEmpty(db: DbClient) {
         id: "user-super-admin",
         code: "FA-ADMIN-001",
         qr: "FRAMAKS:QR:ADMIN001",
-        name: "Francis Makau",
+        name: "Franklin Makamba",
         nick: "The Founder",
         email: "admin@framaks.online",
         phone: "254712880400",
@@ -1381,6 +1428,7 @@ function seedIfEmpty(db: DbClient) {
   });
 
   tx();
+  ensureDefaultSettingsAndMigrations(db);
   seedMerchIfEmpty(db);
 }
 

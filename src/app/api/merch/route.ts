@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser, requireRole } from "@/lib/auth";
-import { getDb, newId, recordAudit } from "@/lib/db";
+import { getDb, getSetting, newId, recordAudit } from "@/lib/db";
 import { initiateMerchMpesaStkPush, processMpesaCallback } from "@/lib/mpesa";
 import { normalizeKenyanPhone } from "@/lib/rules";
 
-export const JERSEY_UNIT_PRICE_KSH = 2500;
+export function getLiveJerseyPriceKsh(): number {
+  const n = Number(getSetting("jersey_price_ksh", "2500"));
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 2500;
+}
 
 const orderSchema = z.object({
   action: z.enum(["create", "confirm_mpesa"]).default("create"),
@@ -25,6 +28,8 @@ const orderSchema = z.object({
 export async function GET() {
   const db = getDb();
   const user = await getCurrentUser();
+  const priceKsh = getLiveJerseyPriceKsh();
+  const pickupNote = getSetting("jersey_pickup_note", "Ready for pickup at the Framaks Arena desk");
 
   const isStaff =
     user && ["super_admin", "pool_attendant", "accountant", "branch_manager"].includes(user.role);
@@ -46,7 +51,8 @@ export async function GET() {
       id: "framaks-pro-jersey",
       name: "Framaks Arena Official Pro Jersey",
       subtitle: "Play • Challenge • Win — Custom Name Sublimated Pool Jersey",
-      priceKsh: JERSEY_UNIT_PRICE_KSH,
+      priceKsh,
+      pickupNote,
       sizes: ["S", "M", "L", "XL", "XXL"],
       images: {
         front: "/images/merch/jersey-front.jpg",
@@ -58,7 +64,7 @@ export async function GET() {
         "Official Framaks Arena black, championship gold & emerald colorway",
         "Complimentary custom player name printed on the back (e.g. Frank)",
         "Signature 8-ball sleeve patches & tournament rack lower graphic",
-        "Available for instant M-Pesa checkout & Westlands Arena desk pickup",
+        pickupNote,
       ],
     },
     orders,
@@ -155,7 +161,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const totalKsh = JERSEY_UNIT_PRICE_KSH * quantity;
+    const jerseyUnitPrice = getLiveJerseyPriceKsh();
+    const totalKsh = jerseyUnitPrice * quantity;
     const id = newId("merch");
     const count = (db.prepare("SELECT COUNT(*) as c FROM merch_orders").get() as { c: number }).c;
     const orderCode = `FA-JER-${1001 + count}`;
@@ -174,7 +181,7 @@ export async function POST(req: Request) {
       size,
       customBackName,
       quantity,
-      JERSEY_UNIT_PRICE_KSH,
+      jerseyUnitPrice,
       totalKsh,
       paymentMethod
     );

@@ -5,89 +5,45 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Crown, ShieldCheck, Smartphone, Info } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { useSiteConfig } from "@/components/SiteConfigContext";
 import { MpesaCheckoutModal } from "@/components/MpesaCheckoutModal";
-
-const PACKAGES = [
-  {
-    id: "free" as const,
-    name: "Free Member",
-    price: 0,
-    credits: 0,
-    subtitle: "Pay KSh 30 per game",
-    priority: "Standard Access",
-    featured: false,
-    features: [
-      "Free account registration",
-      "Pay KSh 30 per completed game",
-      "Earn 1 Framaks Rewards loyalty point per game",
-      "Digital membership card with unique QR code",
-      "Free access to tournaments, leagues & official rankings",
-    ],
-  },
-  {
-    id: "bronze" as const,
-    name: "Bronze",
-    price: 3000,
-    credits: 120,
-    subtitle: "120 monthly game credits",
-    priority: "Booking Priority 3",
-    featured: false,
-    features: [
-      "120 monthly games (KSh 25 effective rate)",
-      "Standard member booking priority over walk-ins",
-      "1 credit deducted per game played",
-      "Earn 1 loyalty point on every completed game",
-      "Free entry to all tournaments & club leagues",
-    ],
-  },
-  {
-    id: "silver" as const,
-    name: "Silver",
-    price: 4500,
-    credits: 180,
-    subtitle: "180 monthly game credits",
-    priority: "Booking Priority 2",
-    featured: false,
-    features: [
-      "180 monthly games included",
-      "Second-highest table reservation priority",
-      "Priority tournament & league registration",
-      "Earn 1 loyalty point on every completed game",
-      "Digital QR card, analytics & M-Pesa renewal",
-    ],
-  },
-  {
-    id: "gold" as const,
-    name: "Gold",
-    price: 6000,
-    credits: 250,
-    subtitle: "250 monthly game credits",
-    priority: "VIP Booking Priority 1",
-    featured: true,
-    features: [
-      "250 monthly games (KSh 24 best rate)",
-      "Highest VIP pool table booking priority",
-      "Early tournament registration & top seeding access",
-      "Premium Gold member club recognition",
-      "Full Framaks Rewards loyalty earnings & perks",
-    ],
-  },
-];
-
-const RULES = [
-  "All paid membership subscriptions run for 30 days (monthly) and are paid via Safaricom M-Pesa STK Push.",
-  "Game credits are allocated automatically after verified M-Pesa payment confirmation (subject to club approval policy).",
-  "One completed game deducts exactly 1 credit from each participating paid member.",
-  "Unused monthly game credits expire at the end of the subscription period and do not roll over.",
-  "Membership credits are strictly personal and cannot be transferred between accounts.",
-  "When a paid subscription expires, your account seamlessly continues as a Free Member at KSh 30/game — and your loyalty points never expire.",
-];
 
 export default function MembershipPage() {
   const { user, refresh } = useAuth();
+  const { config } = useSiteConfig();
   const router = useRouter();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [selectedPkg, setSelectedPkg] = useState<"bronze" | "silver" | "gold">("gold");
+
+  const PACKAGES = config.packages.map((p) => ({
+    id: p.id,
+    name: p.name,
+    price: p.price_ksh,
+    credits: p.monthly_credits,
+    subtitle:
+      p.price_ksh === 0
+        ? `Pay KSh ${config.walkInGamePrice} per game`
+        : `${p.monthly_credits} monthly game credits`,
+    priority:
+      p.id === "gold"
+        ? "VIP Booking Priority 1"
+        : p.id === "silver"
+        ? "Booking Priority 2"
+        : p.id === "bronze"
+        ? "Booking Priority 3"
+        : "Standard Access",
+    featured: p.id === "gold",
+    features: p.features,
+  }));
+
+  const RULES = [
+    "All paid membership subscriptions run for 30 days (monthly) and are paid via Safaricom M-Pesa STK Push.",
+    "Game credits are allocated automatically after verified M-Pesa payment confirmation (subject to club approval policy).",
+    "One completed game deducts exactly 1 credit from each participating paid member.",
+    "Unused monthly game credits expire at the end of the subscription period and do not roll over.",
+    "Membership credits are strictly personal and cannot be transferred between accounts.",
+    `When a paid subscription expires, your account seamlessly continues as a Free Member at KSh ${config.walkInGamePrice}/game — and your loyalty points never expire.`,
+  ];
 
   const handleSelect = (pkgId: "free" | "bronze" | "silver" | "gold") => {
     if (pkgId === "free") {
